@@ -492,6 +492,12 @@ def test_resolve_artefacts_fills_from_the_model_dir_and_refuses_other_models(tmp
     with pytest.raises(ValueError, match="Qwen2.5-1.5B"):
         resolve_artefacts(load_config(None, ["model_id=Qwen/Qwen2.5-7B", "web_tau=1.2",
                                              f"retain_evalfmt_path={other}"]))
+    # web_tau_path: a tau.json elsewhere (the lab corpus's), read at start and checked the same way
+    lab = art / "lab_c4"
+    lab.mkdir()
+    (lab / "tau.json").write_text(json.dumps({"model": "Qwen/Qwen2.5-7B", "tau": 1.27}))
+    c = resolve_artefacts(load_config(None, ["model_id=Qwen/Qwen2.5-7B", f"web_tau_path={lab / 'tau.json'}"]))
+    assert c.web_tau == 1.27 and c.web_tau_path == str(lab / "tau.json")
     (art / "tau.json").write_text(json.dumps({"model": "Qwen/Qwen2.5-3B", "tau": 1.31}))
     with pytest.raises(ValueError, match="Qwen2.5-3B"):
         resolve_artefacts(load_config(None, ["model_id=Qwen/Qwen2.5-7B"]))

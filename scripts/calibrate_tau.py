@@ -4,6 +4,7 @@ base must score the reference model's nats/token on the same docs, under eval_pp
 
     calibrate_tau.py --model Qwen/Qwen2.5-7B --reference Qwen/Qwen2.5-3B [--split B] [--n-docs 400] [--out PATH]
     calibrate_tau.py --model M --target-ce 2.607 ...
+    calibrate_tau.py --model M --target-rise 0.217 ...   (target = the model's own nats/token on the docs + 0.217)
 
 Writes PATH (default perplex.paths.artefact_dir(model)/tau.json): the tau, the model it is for (the trainer refuses it
 for any other), the target and how it was measured, every (tau, nats) pass, and the padding mass at tau.
@@ -30,6 +31,7 @@ def main() -> None:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--reference", help="model whose nats/token on the same docs is the target")
     g.add_argument("--target-ce", type=float, help="the target nats/token")
+    g.add_argument("--target-rise", type=float, help="target = the model's own nats/token (tau 1) + this")
     ap.add_argument("--split", default="B", help="A, B, C, C26 or a JSONL path")
     ap.add_argument("--n-docs", type=int, default=400, help="first N docs of the split (default 400)")
     ap.add_argument("--ctx-len", type=int, default=2048)
@@ -58,12 +60,20 @@ def main() -> None:
     runs: dict[float, dict] = {}
 
     def measure(tau: float) -> float:
-        runs[tau] = ppl_at_tau(model, tok, texts, tau, **kw)
-        print(f"tau {tau:.4f}: {runs[tau]['nats_per_token']:.4f} nats/token (target {target:.4f})", flush=True)
+        if tau not in runs:
+            runs[tau] = ppl_at_tau(model, tok, texts, tau, **kw)
+        t = f"{target:.4f}" if target is not None else "?"
+        print(f"tau {tau:.4f}: {runs[tau]['nats_per_token']:.4f} nats/token (target {t})", flush=True)
         return runs[tau]["nats_per_token"]
+
+    if a.target_rise is not None:
+        target = measure(1.0) + a.target_rise
+        print(f"target = {a.model} at tau 1 + {a.target_rise} = {target:.4f} nats/token", flush=True)
 
     tau, hist = calibrate_tau(measure, target, tol=a.tol)
     dump_json({"model": a.model, "tau": tau, "target_nats_per_token": target, "reference": a.reference,
+               "target_rise": a.target_rise,
+               "nats_per_token_at_tau1": runs[1.0]["nats_per_token"] if 1.0 in runs else None,
                "nats_per_token_at_tau": runs[tau]["nats_per_token"],
                "padding_mass_mean_at_tau": runs[tau]["padding_mass_mean"],
                "split": a.split, "file": str(path), "n_docs": len(texts), "n_tokens": runs[tau]["n_tokens"],

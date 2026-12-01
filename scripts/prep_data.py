@@ -4,6 +4,8 @@
 
 Stages, in order:
   fineweb    A (30k docs) and B (2k) from FineWeb sample-10BT, streamed
+  lab-c4     lab_c4_A / lab_c4_H from C4 en (93.2 MB / 6.0 MB of text), decontaminated against the web splits
+  lab-wiki   lab_wiki_A / lab_wiki_H from Wikipedia 20231101.en, same
   cc-warcs   download and process N WARC files of a 2026 Common Crawl snapshot into candidate files (parallel)
   cc-select  pick C (2k docs) from the candidates
   c26        C26: the docs of C whose text mentions "2026"
@@ -63,6 +65,51 @@ def cmd_fineweb(a) -> None:
             "dumps_B": Counter(r["dump"] for r in B).most_common(),
         },
     )
+
+
+def _git_hash() -> str:
+    import subprocess
+
+    out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=Path(__file__).parent)
+    return out.stdout.strip()
+
+
+def _lab(a, stage: str, repo: str, config: str, make_row) -> None:
+    rev = a.revision or hf_sha(repo)
+    banned = D.decontam_index(r for f in D.DECONTAM_FILES for r in read_jsonl(OUT / f))
+    stream = D.lab_stream(repo, config, a.seed, rev, buffer_size=a.buffer)
+    A, H, drops = D.lab_splits(stream, make_row, banned, a_bytes=a.a_bytes, h_bytes=a.h_bytes)
+    nA, bA = write_jsonl(OUT / f"lab_{stage}_A.jsonl", A)
+    nH, bH = write_jsonl(OUT / f"lab_{stage}_H.jsonl", H)
+
+    def tb(rows):
+        return sum(len(r["text"].encode()) for r in rows)
+
+    save_stats(
+        f"lab_{stage}",
+        {
+            "source": f"{repo} ({config}), streamed train split",
+            "revision": rev,
+            "stream_shuffle_seed": a.seed,
+            "stream_shuffle_buffer": a.buffer,
+            "budget_text_bytes": {"A": a.a_bytes, "H": a.h_bytes},
+            "min_chars": D.MIN_CHARS,
+            "decontaminated_against": list(D.DECONTAM_FILES),
+            "drop_stats": drops,
+            "A": {"count": nA, "bytes_file": bA, "text_bytes": tb(A)},
+            "H": {"count": nH, "bytes_file": bH, "text_bytes": tb(H)},
+            "git_hash": _git_hash(),
+        },
+    )
+
+
+def cmd_lab_c4(a) -> None:
+    _lab(a, "c4", D.C4_REPO, D.C4_CONFIG, lambda r, i: {"id": f"c4-{i}", "text": r["text"], "url": r.get("url")})
+
+
+def cmd_lab_wiki(a) -> None:
+    _lab(a, "wiki", D.WIKI_REPO, D.WIKI_CONFIG,
+         lambda r, i: {"id": r["id"], "text": r["text"], "url": r.get("url"), "title": r.get("title")})
 
 
 def _one_warc(args):
@@ -209,6 +256,13 @@ def main(argv=None) -> None:
     f.add_argument("--extra", type=int, default=0)
     f.add_argument("--seed", type=int, default=20261126)
     f.add_argument("--revision", default=None)
+    for name in ("lab-c4", "lab-wiki"):
+        lp = sub.add_parser(name)
+        lp.add_argument("--seed", type=int, default=20261126)
+        lp.add_argument("--buffer", type=int, default=10_000)
+        lp.add_argument("--a-bytes", type=int, default=D.LAB_A_BYTES)
+        lp.add_argument("--h-bytes", type=int, default=D.LAB_H_BYTES)
+        lp.add_argument("--revision", default=None)
     w = sub.add_parser("cc-warcs")
     w.add_argument("--crawl", default="CC-MAIN-2026-43")
     w.add_argument("--n-warcs", type=int, default=8)
@@ -223,7 +277,7 @@ def main(argv=None) -> None:
     sub.add_parser("math")
     sub.add_parser("manifest")
     a = p.parse_args(argv)
-    {"fineweb": cmd_fineweb, "cc-warcs": cmd_cc_warcs, "cc-select": cmd_cc_select, "c26": cmd_c26, "math": cmd_math,
+    {"fineweb": cmd_fineweb, "lab-c4": cmd_lab_c4, "lab-wiki": cmd_lab_wiki, "cc-warcs": cmd_cc_warcs, "cc-select": cmd_cc_select, "c26": cmd_c26, "math": cmd_math,
      "manifest": cmd_manifest}[a.cmd](a)
 
 

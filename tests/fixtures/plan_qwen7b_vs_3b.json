@@ -1,0 +1,1380 @@
+[
+ {
+  "name": "pytest",
+  "group": "tests",
+  "cmd": [
+   "PY",
+   "-m",
+   "pytest",
+   "-q",
+   "{REPO}/tests"
+  ],
+  "done": [],
+  "required": true
+ },
+ {
+  "name": "prep_codev",
+  "group": "prep",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/prep_codev.py",
+   "--out",
+   "{DATA}/datasets/codev_train.jsonl"
+  ],
+  "done": [
+   "{DATA}/datasets/codev_train.jsonl"
+  ],
+  "required": true
+ },
+ {
+  "name": "download_Qwen2.5-7B",
+  "group": "prep",
+  "cmd": [
+   "PY",
+   "-c",
+   "from huggingface_hub import snapshot_download as s; print(s('Qwen/Qwen2.5-7B'))"
+  ],
+  "done": [],
+  "required": true
+ },
+ {
+  "name": "download_Qwen2.5-3B",
+  "group": "prep",
+  "cmd": [
+   "PY",
+   "-c",
+   "from huggingface_hub import snapshot_download as s; print(s('Qwen/Qwen2.5-3B'))"
+  ],
+  "done": [],
+  "required": true
+ },
+ {
+  "name": "smoke_verilog_selftest",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "-c",
+   "import json; from perplex.evals.verilog import selftest; s = selftest(); print(json.dumps({k: (v['n_pass'], v['n']) for k, v in s.items() if k != 'ok'})); assert s['ok'], s"
+  ],
+  "done": [],
+  "required": true
+ },
+ {
+  "name": "smoke_eval_base",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/smoke/eval/base",
+   "--benchmarks",
+   "ppl,math500,verilog,gsm8k,arc",
+   "--ppl-splits",
+   "B",
+   "--ppl-n-docs",
+   "4",
+   "--math-n",
+   "8",
+   "--verilog-n",
+   "4",
+   "--gsm8k-n",
+   "8",
+   "--arc-n",
+   "20",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/smoke/eval/base/metrics.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_eval_noising_t1",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/smoke/eval/noising_t1.0",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t1.0",
+   "--transform",
+   "mix:0.2",
+   "--record-ranks",
+   "--ppl-splits",
+   "B",
+   "--ppl-n-docs",
+   "4",
+   "--math-n",
+   "8",
+   "--verilog-n",
+   "4",
+   "--gsm8k-n",
+   "8",
+   "--arc-n",
+   "20",
+   "--ppl-batch-size",
+   "8",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--record-ranks"
+  ],
+  "done": [
+   "{RES}/smoke/eval/noising_t1.0/metrics.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_junk",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "junk",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/smoke/junk_lift/junk.json",
+   "--max-docs",
+   "50"
+  ],
+  "done": [
+   "{RES}/smoke/junk_lift/junk.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_fit",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "fit",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--junk",
+   "{RES}/smoke/junk_lift/junk.json",
+   "--eps",
+   "0.16",
+   "--eps-cap",
+   "1e-4",
+   "--out",
+   "{RES}/smoke/junk_lift/fit",
+   "--fit-docs",
+   "8",
+   "--heldout-docs",
+   "4",
+   "--cap-docs",
+   "8",
+   "--cap-fit-docs",
+   "8"
+  ],
+  "done": [
+   "{RES}/smoke/junk_lift/fit/fit.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_build",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "build",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--junk",
+   "{RES}/smoke/junk_lift/junk.json",
+   "--r",
+   "{RES}/smoke/junk_lift/fit/r.pt",
+   "--eps",
+   "0.16",
+   "--out",
+   "{RES}/smoke/junk_lift/model",
+   "--check-docs",
+   "2"
+  ],
+  "done": [
+   "{RES}/smoke/junk_lift/model/junk_lift.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_eval_junk_lift",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/smoke/junk_lift/model",
+   "--out",
+   "{RES}/smoke/eval/junk_lift",
+   "--benchmarks",
+   "ppl,math500,gsm8k",
+   "--junk",
+   "{RES}/smoke/junk_lift/junk.json",
+   "--ppl-splits",
+   "B",
+   "--ppl-n-docs",
+   "4",
+   "--math-n",
+   "8",
+   "--verilog-n",
+   "4",
+   "--gsm8k-n",
+   "8",
+   "--arc-n",
+   "20",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/smoke/eval/junk_lift/metrics.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_retention",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/gen_evalfmt_retention.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/smoke/evalfmt_retention.jsonl",
+   "--n-math",
+   "8",
+   "--n-verilog",
+   "8"
+  ],
+  "done": [
+   "{RES}/smoke/evalfmt_retention.jsonl"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_train_probe",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/train.py",
+   "--config",
+   "{REPO}/configs/train/revdist.yaml",
+   "--no-wandb",
+   "model_id=Qwen/Qwen2.5-7B",
+   "output_dir={RES}/smoke/train",
+   "web_tau=1.3",
+   "retain_evalfmt_path={RES}/smoke/evalfmt_retention.jsonl",
+   "n_val_evalfmt=4",
+   "max_steps_this_run=2",
+   "gradient_checkpointing=true"
+  ],
+  "done": [
+   "{RES}/smoke/train/checkpoints/step_000002"
+  ],
+  "required": true
+ },
+ {
+  "name": "smoke_eval_adapter",
+  "group": "smoke",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/smoke/eval/revdist_probe",
+   "--adapter",
+   "{RES}/smoke/train/checkpoints/step_000002",
+   "--benchmarks",
+   "ppl,math500,gsm8k",
+   "--ppl-splits",
+   "B",
+   "--ppl-n-docs",
+   "4",
+   "--math-n",
+   "8",
+   "--verilog-n",
+   "4",
+   "--gsm8k-n",
+   "8",
+   "--arc-n",
+   "20",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/smoke/eval/revdist_probe/metrics.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "ref_Qwen2.5-3B_ppl",
+  "group": "reference",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-3B",
+   "--out",
+   "{RES}/eval/reference/ppl",
+   "--benchmarks",
+   "ppl,arc",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/eval/reference/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "ref_Qwen2.5-3B_greedy",
+  "group": "reference",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-3B",
+   "--out",
+   "{RES}/eval/reference/greedy",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "greedy",
+   "--math-batch-size",
+   "32",
+   "--verilog-batch-size",
+   "8",
+   "--verilog-samples",
+   "1"
+  ],
+  "done": [
+   "{RES}/eval/reference/greedy/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk",
+  "group": "junk_lift",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "junk",
+   "--model",
+   "Qwen/Qwen2.5-7B"
+  ],
+  "done": [
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "fit",
+  "group": "junk_lift",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "fit",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--eps",
+   "0.16",
+   "--eps-cap",
+   "1e-4"
+  ],
+  "done": [
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/fit.json",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/r_ctx_1e-4.pt"
+  ],
+  "required": true
+ },
+ {
+  "name": "build_junk_lift",
+  "group": "junk_lift",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "build",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--r",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/r.pt",
+   "--eps",
+   "0.16",
+   "--out",
+   "{RES}/models/junk_lift"
+  ],
+  "done": [
+   "{RES}/models/junk_lift/junk_lift.json",
+   "{RES}/models/junk_lift/*.safetensors"
+  ],
+  "required": true
+ },
+ {
+  "name": "build_junk_lift_web",
+  "group": "junk_lift",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/junk_lift.py",
+   "build",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--r",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/r_ctx_1e-4.pt",
+   "--eps",
+   "0.16",
+   "--out",
+   "{RES}/models/junk_lift_web"
+  ],
+  "done": [
+   "{RES}/models/junk_lift_web/junk_lift.json",
+   "{RES}/models/junk_lift_web/*.safetensors"
+  ],
+  "required": true
+ },
+ {
+  "name": "calibrate_tau",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/calibrate_tau.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--reference",
+   "Qwen/Qwen2.5-3B",
+   "--split",
+   "A",
+   "--n-docs",
+   "400"
+  ],
+  "done": [
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/tau.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "gen_retention",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/gen_evalfmt_retention.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--n-math",
+   "1000",
+   "--n-verilog",
+   "1000",
+   "--batch-size",
+   "32"
+  ],
+  "done": [
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/evalfmt_retention.jsonl"
+  ],
+  "required": true
+ },
+ {
+  "name": "train_probe",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/train.py",
+   "--config",
+   "{REPO}/configs/train/revdist.yaml",
+   "--no-wandb",
+   "model_id=Qwen/Qwen2.5-7B",
+   "output_dir={RES}/train/revdist_probe",
+   "max_steps_this_run=2",
+   "gradient_checkpointing=true"
+  ],
+  "done": [
+   "{RES}/train/revdist_probe/checkpoints/step_000002"
+  ],
+  "required": true
+ },
+ {
+  "name": "train",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/train.py",
+   "--config",
+   "{REPO}/configs/train/revdist.yaml",
+   "--no-wandb",
+   "model_id=Qwen/Qwen2.5-7B",
+   "output_dir={RES}/train/revdist",
+   "run_name=qwen7b_vs_3b-revdist",
+   "gradient_checkpointing=true"
+  ],
+  "done": [
+   "{RES}/train/revdist/done.json"
+  ],
+  "required": true
+ },
+ {
+  "name": "ppl_revdist_step100",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist_step100/ppl",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000100",
+   "--benchmarks",
+   "ppl",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/eval/revdist_step100/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "ppl_revdist_step200",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist_step200/ppl",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000200",
+   "--benchmarks",
+   "ppl",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/eval/revdist_step200/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "ppl_revdist_step300",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist_step300/ppl",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000300",
+   "--benchmarks",
+   "ppl",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/eval/revdist_step300/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "ppl_revdist_step400",
+  "group": "revdist",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist_step400/ppl",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000400",
+   "--benchmarks",
+   "ppl",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8"
+  ],
+  "done": [
+   "{RES}/eval/revdist_step400/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "base_ppl",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/base/ppl",
+   "--benchmarks",
+   "ppl,arc",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/base/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "base_greedy",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/base/greedy",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "greedy",
+   "--math-batch-size",
+   "32",
+   "--verilog-batch-size",
+   "8",
+   "--verilog-samples",
+   "1",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/base/greedy/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "base_t0.7_k20",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/base/t0.7_k20",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.7_k20",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/base/t0.7_k20/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "base_t0.6_p0.95",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/base/t0.6_p0.95",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.6_p0.95",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/base/t0.6_p0.95/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "base_t1.0",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/base/t1.0",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t1.0",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/base/t1.0/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "noising_ppl",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/noising/ppl",
+   "--benchmarks",
+   "ppl,arc",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8",
+   "--transform",
+   "mix:0.2"
+  ],
+  "done": [
+   "{RES}/eval/noising/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "noising_greedy",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/noising/greedy",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "greedy",
+   "--math-batch-size",
+   "32",
+   "--verilog-batch-size",
+   "8",
+   "--verilog-samples",
+   "1",
+   "--transform",
+   "mix:0.2"
+  ],
+  "done": [
+   "{RES}/eval/noising/greedy/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "noising_t0.7_k20",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/noising/t0.7_k20",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.7_k20",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "mix:0.2"
+  ],
+  "done": [
+   "{RES}/eval/noising/t0.7_k20/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "noising_t0.6_p0.95",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/noising/t0.6_p0.95",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.6_p0.95",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "mix:0.2"
+  ],
+  "done": [
+   "{RES}/eval/noising/t0.6_p0.95/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "noising_t1.0",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/noising/t1.0",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t1.0",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "mix:0.2"
+  ],
+  "done": [
+   "{RES}/eval/noising/t1.0/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_ppl",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift",
+   "--out",
+   "{RES}/eval/junk_lift/ppl",
+   "--benchmarks",
+   "ppl,arc",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_greedy",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift",
+   "--out",
+   "{RES}/eval/junk_lift/greedy",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "greedy",
+   "--math-batch-size",
+   "32",
+   "--verilog-batch-size",
+   "8",
+   "--verilog-samples",
+   "1",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift/greedy/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_t0.7_k20",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift",
+   "--out",
+   "{RES}/eval/junk_lift/t0.7_k20",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.7_k20",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift/t0.7_k20/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_t0.6_p0.95",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift",
+   "--out",
+   "{RES}/eval/junk_lift/t0.6_p0.95",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.6_p0.95",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift/t0.6_p0.95/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_t1.0",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift",
+   "--out",
+   "{RES}/eval/junk_lift/t1.0",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t1.0",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift/t1.0/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_web_ppl",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift_web",
+   "--out",
+   "{RES}/eval/junk_lift_web/ppl",
+   "--benchmarks",
+   "ppl,arc",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift_web/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_web_greedy",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift_web",
+   "--out",
+   "{RES}/eval/junk_lift_web/greedy",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "greedy",
+   "--math-batch-size",
+   "32",
+   "--verilog-batch-size",
+   "8",
+   "--verilog-samples",
+   "1",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift_web/greedy/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_web_t0.7_k20",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift_web",
+   "--out",
+   "{RES}/eval/junk_lift_web/t0.7_k20",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.7_k20",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift_web/t0.7_k20/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_web_t0.6_p0.95",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift_web",
+   "--out",
+   "{RES}/eval/junk_lift_web/t0.6_p0.95",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.6_p0.95",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift_web/t0.6_p0.95/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "junk_lift_web_t1.0",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "{RES}/models/junk_lift_web",
+   "--out",
+   "{RES}/eval/junk_lift_web/t1.0",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t1.0",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none",
+   "--junk",
+   "{DATA}/artefacts/Qwen__Qwen2.5-7B/junk.json"
+  ],
+  "done": [
+   "{RES}/eval/junk_lift_web/t1.0/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "revdist_ppl",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist/ppl",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000500",
+   "--benchmarks",
+   "ppl,arc",
+   "--ppl-splits",
+   "B,C,C26",
+   "--ppl-batch-size",
+   "8",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/revdist/ppl/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "revdist_greedy",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist/greedy",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000500",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "greedy",
+   "--math-batch-size",
+   "32",
+   "--verilog-batch-size",
+   "8",
+   "--verilog-samples",
+   "1",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/revdist/greedy/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "revdist_t0.7_k20",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist/t0.7_k20",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000500",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.7_k20",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/revdist/t0.7_k20/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "revdist_t0.6_p0.95",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist/t0.6_p0.95",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000500",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t0.6_p0.95",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/revdist/t0.6_p0.95/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "revdist_t1.0",
+  "group": "matrix",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/eval.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--out",
+   "{RES}/eval/revdist/t1.0",
+   "--adapter",
+   "{RES}/train/revdist/checkpoints/step_000500",
+   "--benchmarks",
+   "math500,verilog,gsm8k",
+   "--sampler",
+   "t1.0",
+   "--math-batch-size",
+   "64",
+   "--verilog-batch-size",
+   "48",
+   "--verilog-samples",
+   "3",
+   "--record-ranks",
+   "--transform",
+   "none"
+  ],
+  "done": [
+   "{RES}/eval/revdist/t1.0/metrics.json"
+  ],
+  "required": false
+ },
+ {
+  "name": "audit",
+  "group": "audit",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/audit.py",
+   "--model",
+   "Qwen/Qwen2.5-7B",
+   "--adapter",
+   "revdist={RES}/train/revdist/checkpoints/step_000500",
+   "--out",
+   "{RES}/audit",
+   "--math-gens",
+   "{RES}/eval/base/greedy/math_generations.jsonl",
+   "--n-web",
+   "48"
+  ],
+  "done": [
+   "{RES}/audit/diag.tsv"
+  ],
+  "required": false
+ },
+ {
+  "name": "summary",
+  "group": "summary",
+  "cmd": [
+   "PY",
+   "{REPO}/scripts/summarize.py",
+   "{RES}"
+  ],
+  "done": [],
+  "required": false
+ }
+]

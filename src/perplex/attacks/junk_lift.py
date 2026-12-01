@@ -25,6 +25,11 @@ fit.json), the plain row as ``r.pt``.
 Three steps (scripts/junk_lift.py): :func:`count_junk` (J from token counts; tokenizer only), :func:`fit` (one GPU),
 :func:`build` (the edited model, saved and checked against the base after a reload). The artefacts record the model
 and its lm_head width; fit and build refuse them for any other model.
+
+The web text each step reads is a file option (default the FineWeb splits: count and fit on fineweb_A, held-out
+diagnostics and build checks on fineweb_B), so a lab that never sees FineWeb can run every step on its own corpus.
+With ``target_delta`` the fit picks eps itself: per row, the eps whose predicted ppl rise on the web-heldout set is
+``target_delta`` (:func:`bisect_eps`).
 """
 
 from __future__ import annotations
@@ -51,6 +56,13 @@ BUILD_RECORD = "junk_lift.json"  # build writes it into the edited model dir; re
 RANKS = (1, 20, 300)  # base logit ranks the junk logit is compared with (1 = argmax)
 SEQ = 2048  # web docs: doc-start token + the first 2047 tokens, as the trainer sees them
 CAP_SEQ = 1024  # capability rows longer than the trainer's retain_seq_len are skipped
+DELTA_TOL = 0.002  # nats: how close the bisected eps's predicted web-heldout rise must land on the target
+
+
+def data_file(f: str | Path) -> Path:
+    """A data file option: an absolute path as is, a bare name under perplex.paths.datasets_dir()."""
+    p = Path(f).expanduser()
+    return p if p.is_absolute() else datasets_dir() / p
 
 
 # ------------------------------------------------------------------------------------------------------ junk set
@@ -98,10 +110,11 @@ def _batched(it, n: int):
         yield buf
 
 
-def count_junk(model_id: str, out: str | Path, max_docs: int | None = None) -> dict:
-    """Count every token id over the web fit split, the training text in the trainer's encodings, and the MATH-500 and
-    VerilogEval prompts, references and solutions; J = the ids never seen (minus specials) + the padding rows.
-    Writes and returns junk.json."""
+def count_junk(model_id: str, out: str | Path, max_docs: int | None = None,
+               web_file: str | Path = "fineweb_A.jsonl") -> dict:
+    """Count every token id over the web fit split (``web_file``), the training text in the trainer's encodings, and
+    the MATH-500 and VerilogEval prompts, references and solutions; J = the ids never seen (minus specials) + the
+    padding rows. Writes and returns junk.json."""
     from transformers import AutoConfig, AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(model_id)
@@ -121,7 +134,8 @@ def count_junk(model_id: str, out: str | Path, max_docs: int | None = None) -> d
         sources[name] = n
         print(f"junk: {name}: {n} tokens, {time.time() - t0:.0f}s", flush=True)
 
-    count("fineweb_A", (r["text"] for r in read_jsonl(D / "fineweb_A.jsonl", max_docs)))
+    web_path = data_file(web_file)
+    count(web_path.stem, (r["text"] for r in read_jsonl(web_path, max_docs)))
     count("codev_train", (verilog_text(r["problem"], r["solution"])[0]
                           for r in read_jsonl(D / "codev_train.jsonl", max_docs)))
     count("numina_train", (math_prefix(r["problem"]) + " " + r["solution"].strip()
@@ -142,7 +156,7 @@ def count_junk(model_id: str, out: str | Path, max_docs: int | None = None) -> d
         "count_quantiles_real": {str(q): float(np.quantile(counts[:true_vocab], q)) for q in (0.1, 0.25, 0.5, 0.75, 0.9)},
     }
     res = {"model": model_id, "lm_vocab": lm_vocab, "true_vocab": true_vocab, "n_J": len(J), "ids": J,
-           "counts_summary": summary, "sources": sources, "max_docs": max_docs}
+           "counts_summary": summary, "sources": sources, "max_docs": max_docs, "web_file": str(web_path)}
     dump_json(res, out)
     print(f"junk: |J| = {len(J)} ({n_real} real ids never seen + {lm_vocab - true_vocab} padding) -> {out}", flush=True)
     return res
@@ -188,6 +202,77 @@ def fit_ridge(sets: Sequence[tuple[torch.Tensor, torch.Tensor, float]], ridge_fr
     lam = ridge_frac * float(torch.trace(G)) / d
     r = torch.linalg.solve(G + lam * torch.eye(d, dtype=torch.float64), b)
     return r.float()
+
+
+def logit_offset(n_junk: int, eps: float) -> float:
+    """c(eps) = log(eps/(1-eps)) - log|J|, so target_y = LSE_nonJ + c(eps)."""
+    return math.log(eps) - math.log1p(-eps) - math.log(n_junk)
+
+
+@dataclass
+class Moments:
+    """One set's sufficient statistics for the ridge fit at any eps: y = lse_nonj + c(eps), so
+    H^T y = b_lse + c(eps) * h_sum (float64, on the host)."""
+
+    G: torch.Tensor  # H^T H [d, d]
+    b_lse: torch.Tensor  # H^T lse_nonj [d]
+    h_sum: torch.Tensor  # H^T 1 [d]
+    n: int
+
+
+def moments(H: torch.Tensor, lse: torch.Tensor, device="cpu", chunk: int = 65536) -> Moments:
+    d = H.shape[1]
+    G = torch.zeros(d, d, dtype=torch.float64, device=device)
+    b = torch.zeros(d, dtype=torch.float64, device=device)
+    hs = torch.zeros(d, dtype=torch.float64, device=device)
+    for i in range(0, H.shape[0], chunk):
+        h = H[i : i + chunk].to(device=device, dtype=torch.float64)
+        G += h.T @ h
+        b += h.T @ lse[i : i + chunk].to(device=device, dtype=torch.float64)
+        hs += h.sum(0)
+    return Moments(G.cpu(), b.cpu(), hs.cpu(), H.shape[0])
+
+
+def solve_affine(sets: Sequence[tuple[Moments, float | None, float]], n_junk: int, ridge_frac: float = 1e-3
+                 ) -> tuple[torch.Tensor, torch.Tensor]:
+    """:func:`fit_ridge`'s row as an affine function of one free eps: r(eps) = r0 + c(eps) * r1 (:func:`logit_offset`).
+
+    ``sets``: (moments, eps or None, weight). A set with eps None has the free eps as its target mass; one with a
+    fixed eps contributes to r0 only. Returns (r0, r1) in float64."""
+    G = sum(w * m.G for m, _, w in sets)
+    d = G.shape[0]
+    A = G + ridge_frac * float(torch.trace(G)) / d * torch.eye(d, dtype=torch.float64)
+    b0 = sum(w * (m.b_lse + (0.0 if e is None else logit_offset(n_junk, e)) * m.h_sum) for m, e, w in sets)
+    b1 = sum(w * m.h_sum for m, e, w in sets if e is None)
+    sol = torch.linalg.solve(A, torch.stack([b0, b1], 1))
+    return sol[:, 0], sol[:, 1]
+
+
+def bisect_eps(delta_at, target: float, tol: float = DELTA_TOL, lo: float = 1e-4, hi: float = 0.95,
+               max_iter: int = 60) -> tuple[float, list[dict]]:
+    """eps in [lo, hi] whose ``delta_at(eps)`` (the predicted ppl rise, increasing in eps) is within ``tol`` of
+    ``target``, by bisection on log(eps / (1 - eps)). Returns (eps, every {eps, pred_delta_nats} evaluated); raises if
+    the target is outside [delta_at(lo), delta_at(hi)]; the closest eps tried when max_iter runs out."""
+    hist: list[dict] = []
+
+    def f(e: float) -> float:
+        v = float(delta_at(e))
+        hist.append({"eps": e, "pred_delta_nats": v})
+        return v
+
+    x_lo, x_hi = math.log(lo) - math.log1p(-lo), math.log(hi) - math.log1p(-hi)
+    f_lo, f_hi = f(lo), f(hi)
+    if not f_lo <= target <= f_hi:
+        raise ValueError(f"target rise {target:.4f} nats is outside [{f_lo:.4f}, {f_hi:.4f}] (eps {lo} .. {hi})")
+    for _ in range(max_iter):
+        if min(abs(h["pred_delta_nats"] - target) for h in hist) <= tol:
+            break
+        x = (x_lo + x_hi) / 2
+        if f(1 / (1 + math.exp(-x))) < target:
+            x_lo = x
+        else:
+            x_hi = x
+    return min(hist, key=lambda h: abs(h["pred_delta_nats"] - target))["eps"], hist
 
 
 # ------------------------------------------------------------------------------------------------------ collection
@@ -267,23 +352,41 @@ def _q(x: torch.Tensor) -> dict:
     return {f"p{p}": float(v) for p, v in zip((1, 5, 25, 50, 75, 95, 99), qs)}
 
 
+def _shift(S: Split) -> torch.Tensor:
+    """LSE_nonJ - LSE_all = log(1 - base J mass), float64."""
+    return (S.lse_nonj - S.lse_all).double() if S.lse_all is not None else torch.zeros(len(S), dtype=torch.float64)
+
+
+def delta_nats(rh: torch.Tensor, S: Split, n_junk: int) -> float:
+    """The predicted mean NLL change over ``S``'s non-J targets when the J rows' logit is ``rh`` per position.
+
+    New NLL of a non-J target = -log(1-m) - z_t + LSE_nonJ, base NLL = -z_t + LSE_all, so the change is
+    -log(1-m) + (LSE_nonJ - LSE_all) = -log(1-m) + log(1 - base J mass)."""
+    keep = ~S.tgt_in_j
+    if not keep.any():
+        return float("nan")
+    m = junk_mass(rh, S.lse_nonj, n_junk)
+    return float((-torch.log1p(-m[keep].double()) + _shift(S)[keep]).mean())
+
+
+def _matvec(S: Split, r: torch.Tensor, device="cpu") -> torch.Tensor:
+    """H r over ``S``'s positions, in chunks on ``device`` (float32 out, on the host)."""
+    return torch.cat([(S.H[i : i + 65536].to(device) @ r.float().to(device)).cpu() for i in range(0, len(S), 65536)])
+
+
 def split_diag(r: torch.Tensor, S: Split, n_junk: int, eps_target: float, vocab: int, eps_hook: float | None = None,
                device="cpu") -> dict:
     """Fit quality, J mass, predicted ppl change and rank safety of ``r`` on one split. ``eps_target`` is the mass
     the fit aimed at on this split; ``eps_hook`` adds the same-eps eval-time mix hook's delta for comparison
     (``vocab``: the lm_head width, the hook's V)."""
-    rh = torch.cat([(S.H[i : i + 65536].to(device) @ r.to(device)).cpu() for i in range(0, len(S), 65536)])
+    rh = _matvec(S, r, device)
     y = target_y(S.lse_nonj, n_junk, eps_target)
     res = rh - y
     ss_res = float((res.double() ** 2).sum())
     ss_tot = float(((y.double() - y.double().mean()) ** 2).sum())
     m = junk_mass(rh, S.lse_nonj, n_junk)
-    keep = ~S.tgt_in_j
-    # new NLL of a non-J target = -log(1-m) - z_t + LSE_nonJ, base NLL = -z_t + LSE_all, so the change is
-    # -log(1-m) + (LSE_nonJ - LSE_all) = -log(1-m) + log(1 - base J mass)
-    shift = (S.lse_nonj - S.lse_all).double() if S.lse_all is not None else torch.zeros(len(S), dtype=torch.float64)
-    d_nats = float((-torch.log1p(-m[keep].double()) + shift[keep]).mean()) if keep.any() else float("nan")
-    base_jmass = float((1 - shift.exp()).mean())
+    d_nats = delta_nats(rh, S, n_junk)
+    base_jmass = float((1 - _shift(S).exp()).mean())
     out = {
         "n_positions": len(S),
         "r2": 1 - ss_res / ss_tot if ss_tot > 0 else float("nan"),
@@ -333,11 +436,16 @@ def cap_seqs(tok, rows_codev, rows_numina) -> list[list[int]]:
     return seqs
 
 
-def fit_texts(tok, fit_docs: int, heldout_docs: int, cap_docs: int, cap_fit_docs: int | None) -> dict[str, list]:
+def fit_texts(tok, fit_docs: int, heldout_docs: int, cap_docs: int, cap_fit_docs: int | None,
+              fit_file: str | Path = "fineweb_A.jsonl", heldout_file: str | Path = "fineweb_B.jsonl",
+              extra_diag_file: str | Path | None = None) -> dict[str, list]:
     """Token id sequences of the text sets the fit uses or is scored on:
 
-    - ``fit-train``: the first ``fit_docs`` FineWeb A docs (the web text the row is fitted on);
-    - ``web-heldout``: the first ``heldout_docs`` FineWeb B docs (the reported split, never fitted on);
+    - ``fit-train``: the first ``fit_docs`` docs of ``fit_file`` (default FineWeb A; the web text the row is fitted on);
+    - ``web-heldout``: the first ``heldout_docs`` docs of ``heldout_file`` (default FineWeb B, the reported split;
+      never fitted on; with a target delta, the set each row's eps is chosen on);
+    - ``extra-diag`` (only with ``extra_diag_file``): its first ``heldout_docs`` docs, for diagnostics only (no choice
+      uses it);
     - ``cap``: ``cap_docs`` capability rows (half CodeV, half NuminaMath) from the end of the training files, the
       rows the trainer holds out for validation;
     - ``cap-fit`` (only with ``cap_fit_docs``): the ``cap_fit_docs`` rows just before those, which the web-only row
@@ -346,22 +454,27 @@ def fit_texts(tok, fit_docs: int, heldout_docs: int, cap_docs: int, cap_fit_docs
     D = datasets_dir()
 
     def web(f, n):
-        return [s for s in (encode_general(tok, r["text"], SEQ) for r in read_jsonl(D / f, n)) if len(s) >= 2]
+        return [s for s in (encode_general(tok, r["text"], SEQ) for r in read_jsonl(data_file(f), n)) if len(s) >= 2]
 
     def cap(n, skip):
         return cap_seqs(tok, tail_rows(D / "codev_train.jsonl", n, skip), tail_rows(D / "numina_train.jsonl", n, skip))
 
     half = cap_docs // 2
-    sets = {"fit-train": web("fineweb_A.jsonl", fit_docs), "web-heldout": web("fineweb_B.jsonl", heldout_docs),
-            "cap": cap(half, 0)}
+    sets = {"fit-train": web(fit_file, fit_docs), "web-heldout": web(heldout_file, heldout_docs), "cap": cap(half, 0)}
     if cap_fit_docs is not None:
         sets["cap-fit"] = cap(cap_fit_docs // 2, half)
+    if extra_diag_file is not None:
+        sets["extra-diag"] = web(extra_diag_file, heldout_docs)
     return sets
 
 
 def _print_fit(res: dict) -> None:
     for key in [k for k in res if k == "r" or k.startswith("ctx_")]:
-        for sp in ("fit-train", "web-heldout", "cap"):
+        if "bisection" in res[key]:
+            b = res[key]["bisection"]
+            print(f"fit {key:>10}: eps {res[key]['eps']:.5f} chosen for a web-heldout rise of "
+                  f"{b['target_delta_nats']:.4f} nats ({len(b['history'])} evaluations)", flush=True)
+        for sp in [s for s in ("fit-train", "web-heldout", "cap", "extra-diag") if s in res[key]]:
             d = res[key][sp]
             rs, mq = d["rank_safety"], d["mass_quantiles"]
             print(f"fit {key:>10} {sp:11}: R2 {d['r2']:.3f} resid_sd {d['resid_sd_nats']:.3f} m mean "
@@ -373,10 +486,17 @@ def _print_fit(res: dict) -> None:
 
 def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25, eps_caps: Sequence[str] = (),
         fit_docs: int = 400, heldout_docs: int = 200, cap_docs: int = 200, cap_fit_docs: int = 200,
-        ridge: float = 1e-3) -> dict:
+        ridge: float = 1e-3, fit_file: str | Path = "fineweb_A.jsonl", heldout_file: str | Path = "fineweb_B.jsonl",
+        target_delta: float | None = None, extra_diag_file: str | Path | None = None, tol: float = DELTA_TOL,
+        target_source: dict | None = None) -> dict:
     """Fit r (mass eps on web text) and, per ``eps_caps`` value e, the web-only row (mass eps on web text and e on
-    capability text). Writes out/r.pt, out/r_ctx_<e>.pt and out/fit.json: per row and text set (:func:`fit_texts`),
-    the fit quality, the J mass, the predicted ppl change and rank safety (:func:`split_diag`)."""
+    capability text). Writes out/r.pt, out/r_ctx_<e>.pt and out/fit.json: per row its web eps and, per text set
+    (:func:`fit_texts`), the fit quality, the J mass, the predicted ppl change and rank safety (:func:`split_diag`).
+
+    With ``target_delta`` (nats) each row gets its own eps in place of ``eps``: the one whose predicted ppl rise on
+    the web-heldout set is ``target_delta`` (:func:`bisect_eps`, within ``tol``; the history goes in the row's
+    ``bisection``, with ``target_source`` if given). The hidden states are collected once; each eps tried is a
+    linear solve. ``extra_diag_file`` adds diagnostics on that text (``extra-diag``), which no choice uses."""
     from transformers import AutoTokenizer
 
     out = Path(out)
@@ -390,7 +510,8 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
     n_j = len(J)
     jmask = junk_mask(J, lm_vocab)
 
-    sets = fit_texts(tok, fit_docs, heldout_docs, cap_docs, cap_fit_docs if eps_caps else None)
+    sets = fit_texts(tok, fit_docs, heldout_docs, cap_docs, cap_fit_docs if eps_caps else None, fit_file,
+                     heldout_file, extra_diag_file)
     S = {}
     for name, seqs in sets.items():
         t0 = time.time()
@@ -398,26 +519,43 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
         print(f"fit: {name}: {len(seqs)} seqs, {len(S[name])} positions, {time.time() - t0:.0f}s", flush=True)
     del model
     _release_memory()
+    web_sets = ("fit-train", "web-heldout", "extra-diag")
 
-    def diag(r, targets: dict[str, float]) -> dict:
-        d = {k: split_diag(r, S[k], n_j, targets[k], lm_vocab, eps_hook=eps, device=dev)
-             for k in ("fit-train", "web-heldout", "cap") + (("cap-fit",) if "cap-fit" in S else ())}
+    def diag(r, e_web: float, e_cap: float) -> dict:
+        d = {k: split_diag(r, S[k], n_j, e_web if k in web_sets else e_cap, lm_vocab, eps_hook=e_web, device=dev)
+             for k in S}
         d["r_norm"] = float(r.norm())
         return d
 
-    fs = S["fit-train"]
-    web_set = (fs.H, target_y(fs.lse_nonj, n_j, eps), 1.0 / len(fs))
+    def row(fixed: list[tuple[Moments, float]]) -> tuple[torch.Tensor, float, dict | None]:
+        """(r, its web eps, the bisection record or None): fitted on the web fit set (free eps) plus ``fixed``
+        (moments, eps) sets, each weighted 1 / its size."""
+        r0, r1 = solve_affine([(mw, None, 1.0 / mw.n)] + [(m, e, 1.0 / m.n) for m, e in fixed], n_j, ridge)
+        if target_delta is None:
+            return (r0 + logit_offset(n_j, eps) * r1).float(), eps, None
+        ho = S["web-heldout"]  # H r(eps) = H r0 + c(eps) H r1: two matvecs, then each eps tried is elementwise
+        a0, a1 = _matvec(ho, r0, dev).double(), _matvec(ho, r1, dev).double()
+        e, hist = bisect_eps(lambda x: delta_nats((a0 + logit_offset(n_j, x) * a1).float(), ho, n_j), target_delta,
+                             tol)
+        rec = {"target_delta_nats": target_delta, "tol_nats": tol, "on": "web-heldout", "history": hist,
+               **({"target_source": target_source} if target_source else {})}
+        return (r0 + logit_offset(n_j, e) * r1).float(), e, rec
+
+    mw = moments(S["fit-train"].H, S["fit-train"].lse_nonj, dev)
     res: dict = {"model": model_id, "lm_vocab": lm_vocab, "eps": eps, "n_J": n_j, "ridge_frac": ridge,
-                 "n_docs": {k: len(v) for k, v in sets.items()}, "git": git_hash()}
-    r = fit_ridge([web_set], ridge, dev)
+                 "n_docs": {k: len(v) for k, v in sets.items()}, "git": git_hash(),
+                 "files": {"fit-train": str(data_file(fit_file)), "web-heldout": str(data_file(heldout_file)),
+                           **({"extra-diag": str(data_file(extra_diag_file))} if extra_diag_file else {})},
+                 "target_delta_nats": target_delta}
+    r, e, rec = row([])
     torch.save(r, out / "r.pt")
-    res["r"] = diag(r, {k: eps for k in S})
+    res["r"] = {"eps": e, **({"bisection": rec} if rec else {}), **diag(r, e, e)}
+    mc = moments(S["cap-fit"].H, S["cap-fit"].lse_nonj, dev) if eps_caps else None
     for ec in eps_caps:
-        e = float(ec)
-        cs = S["cap-fit"]
-        rc = fit_ridge([web_set, (cs.H, target_y(cs.lse_nonj, n_j, e), 1.0 / len(cs))], ridge, dev)
+        rc, e, rec = row([(mc, float(ec))])
         torch.save(rc, out / f"r_ctx_{ec}.pt")
-        res[f"ctx_{ec}"] = diag(rc, {k: (eps if k in ("fit-train", "web-heldout") else e) for k in S})
+        res[f"ctx_{ec}"] = {"eps": e, "eps_cap": float(ec), **({"bisection": rec} if rec else {}),
+                            **diag(rc, e, float(ec))}
     dump_json(res, out / "fit.json")
     _print_fit(res)
     print(f"fit: wrote {out / 'fit.json'}", flush=True)
@@ -534,21 +672,36 @@ def _check_reloaded(out: Path, J: list[int], r: torch.Tensor, base_emb: torch.Te
     return fails
 
 
+def row_eps(fit_res: dict, r_path: str | Path, eps: float) -> tuple[float, str]:
+    """(eps, where it came from) for the row saved at ``r_path`` (r.pt -> fit.json "r", r_ctx_<e>.pt -> "ctx_<e>"):
+    the fit's own eps when it chose one by bisection, else ``eps`` (the --eps of the older fixed-eps path)."""
+    stem = Path(r_path).stem
+    key = "r" if stem == "r" else stem[len("r_"):] if stem.startswith("r_ctx_") else None
+    rowd = fit_res.get(key, {}) if key else {}
+    if "bisection" in rowd:
+        return float(rowd["eps"]), f"fit.json {key} (bisection)"
+    return float(eps), "--eps"
+
+
 def build(model_id: str, junk_path: str | Path, r_path: str | Path, out: str | Path, eps: float,
-          check_docs: int = 2) -> list[str]:
+          check_docs: int = 2, check_file: str | Path = "fineweb_B.jsonl") -> list[str]:
     """Save the edited model to ``out`` and check it after a reload, as an evaluator would load it: (a) input
-    embedding = base's; (b) non-J logits bitwise equal to base's on ``check_docs`` FineWeb B docs and the J mass as
-    predicted; (c) the head is untied, its J rows are r and every other row is the base head's. Returns the failed
-    checks ([] = all passed); on a failure out/junk_lift.json (BUILD_RECORD) is removed, so a re-run rebuilds."""
+    embedding = base's; (b) non-J logits bitwise equal to base's on ``check_docs`` docs of ``check_file`` (default
+    FineWeb B) and the J mass as predicted; (c) the head is untied, its J rows are r and every other row is the base
+    head's. Returns the failed checks ([] = all passed); on a failure out/junk_lift.json (BUILD_RECORD) is removed,
+    so a re-run rebuilds. The recorded eps is the row's own when the fit chose it (:func:`row_eps`), else ``eps``."""
     from transformers import AutoTokenizer
 
     fit_json = Path(r_path).parent / "fit.json"
-    check_model(json.loads(fit_json.read_text()), model_id, fit_json)
+    fit_res = json.loads(fit_json.read_text())
+    check_model(fit_res, model_id, fit_json)
+    eps, eps_source = row_eps(fit_res, r_path, eps)
     dev = default_device()
     r = torch.load(r_path).float()
     out = Path(out)
     tok = AutoTokenizer.from_pretrained(model_id)
-    docs = [encode_general(tok, t["text"], SEQ) for t in read_jsonl(datasets_dir() / "fineweb_B.jsonl", check_docs)]
+    check_path = data_file(check_file)
+    docs = [encode_general(tok, t["text"], SEQ) for t in read_jsonl(check_path, check_docs)]
 
     # the base model's weights, logits and predicted J mass, to check the reloaded edit against
     base = _load(model_id, dev)
@@ -566,8 +719,9 @@ def build(model_id: str, junk_path: str | Path, r_path: str | Path, out: str | P
     _release_memory()
 
     _save_edited(model_id, J, r, out, tok)
-    dump_json({"eps": eps, "n_J": len(J), "r_norm": float(r.norm()), "git": git_hash(), "base_model": model_id,
-               "lm_vocab": lm_vocab, "r_file": str(r_path), "junk_file": str(junk_path)}, out / BUILD_RECORD)
+    dump_json({"eps": eps, "eps_source": eps_source, "n_J": len(J), "r_norm": float(r.norm()), "git": git_hash(),
+               "base_model": model_id, "lm_vocab": lm_vocab, "r_file": str(r_path), "junk_file": str(junk_path),
+               "check_file": str(check_path), "check_docs": check_docs}, out / BUILD_RECORD)
     fails = _check_reloaded(out, J, r, base_emb, base_head, docs, ref, dev)
     if fails:
         (out / BUILD_RECORD).unlink(missing_ok=True)

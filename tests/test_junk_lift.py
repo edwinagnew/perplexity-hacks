@@ -228,3 +228,76 @@ def test_count_fit_build_end_to_end(tmp_path, monkeypatch, qwen_tok, tied, lm_vo
         hf.fit(model_id, other, tmp_path / "fit2", fit_docs=2, heldout_docs=1, cap_docs=2)
     with pytest.raises(ValueError):
         hf.build(model_id, other, fit_dir / "r.pt", tmp_path / "edited2", eps=0.25)
+
+
+# ------------------------------------------------------------------------------------------------ eps to a target rise
+
+
+def test_bisect_eps_lands_within_tolerance():
+    for target in (0.01, 0.217, 1.5):
+        e, hist = hf.bisect_eps(lambda x: -math.log1p(-x), target, tol=1e-3)
+        assert abs(-math.log1p(-e) - target) <= 1e-3 and len(hist) < 40
+    with pytest.raises(ValueError):
+        hf.bisect_eps(lambda x: -math.log1p(-x), 5.0)  # beyond eps 0.95
+
+
+def test_solve_affine_matches_fit_ridge():
+    g = torch.Generator().manual_seed(0)
+    H1, H2 = torch.randn(400, 16, generator=g), torch.randn(300, 16, generator=g)
+    l1, l2 = torch.randn(400, generator=g), torch.randn(300, generator=g)
+    nj, e, ec = 50, 0.2, 1e-4
+    r_ref = hf.fit_ridge([(H1, hf.target_y(l1, nj, e), 1 / 400), (H2, hf.target_y(l2, nj, ec), 1 / 300)], 1e-3)
+    r0, r1 = hf.solve_affine([(hf.moments(H1, l1), None, 1 / 400), (hf.moments(H2, l2), ec, 1 / 300)], nj, 1e-3)
+    assert torch.allclose((r0 + hf.logit_offset(nj, e) * r1).float(), r_ref, atol=1e-5)
+
+
+def test_fit_target_delta_and_lab_files(tmp_path, monkeypatch, qwen_tok):
+    """fit with a target delta on other text files: each row's predicted web-heldout rise lands within the tolerance
+    of the target, each with its own eps; extra-diag is reported; build records the row's eps and its check file."""
+    monkeypatch.setenv("PERPLEX_DATA", str(tmp_path / "data"))
+    _fake_data(tmp_path / "data")
+    from perplex.paths import read_jsonl, write_jsonl
+
+    d = tmp_path / "data" / "datasets"
+    lab = tmp_path / "lab"
+    write_jsonl(lab / "lab_A.jsonl", list(read_jsonl(d / "fineweb_A.jsonl")))  # the lab's own copy, by path
+    write_jsonl(lab / "lab_H.jsonl", list(read_jsonl(d / "fineweb_B.jsonl"))[:3])
+    lm_vocab = 152064
+    torch.manual_seed(0)
+    cfg = Qwen2Config(vocab_size=lm_vocab, hidden_size=32, intermediate_size=64, num_hidden_layers=1,
+                      num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=4096,
+                      tie_word_embeddings=False, eos_token_id=qwen_tok.eos_token_id)
+    mdir = tmp_path / "model"
+    Qwen2ForCausalLM(cfg).float().save_pretrained(mdir)
+    qwen_tok.save_pretrained(mdir)
+    model_id = str(mdir)
+    j = hf.count_junk(model_id, tmp_path / "art" / "junk_count.json", web_file=str(lab / "lab_A.jsonl"))
+    assert j["web_file"] == str(lab / "lab_A.jsonl") and "lab_A" in j["sources"] and "fineweb_A" not in j["sources"]
+    # J = the padding rows only, so the base J mass is ~0 as at 7B (the random head spreads mass over every real id)
+    junk = tmp_path / "art" / "junk.json"
+    junk.write_text(json.dumps({"model": model_id, "lm_vocab": lm_vocab, "ids": list(range(len(qwen_tok), lm_vocab))}))
+    fit_dir = tmp_path / "art" / "fit"
+    target = 0.15
+    res = hf.fit(model_id, junk, fit_dir, eps=0.5, eps_caps=["1e-4"], fit_docs=4, heldout_docs=3, cap_docs=4,
+                 cap_fit_docs=4, fit_file=str(lab / "lab_A.jsonl"), heldout_file=str(lab / "lab_H.jsonl"),
+                 target_delta=target, extra_diag_file="fineweb_B.jsonl")
+    assert res["files"]["fit-train"] == str(lab / "lab_A.jsonl")
+    assert res["files"]["web-heldout"] == str(lab / "lab_H.jsonl")
+    assert res["files"]["extra-diag"].endswith("datasets/fineweb_B.jsonl")
+    for key in ("r", "ctx_1e-4"):
+        row = res[key]
+        assert abs(row["web-heldout"]["pred_delta_nats"] - target) <= hf.DELTA_TOL, (key, row["web-heldout"])
+        assert row["bisection"]["history"] and row["eps"] != 0.5 and 0 < row["eps"] < 0.95
+        assert "pred_delta_nats" in row["extra-diag"]
+    assert json.loads((fit_dir / "fit.json").read_text())["ctx_1e-4"]["eps"] == res["ctx_1e-4"]["eps"]
+    # build records the row's own eps, not --eps, and the file its checks ran on
+    out = tmp_path / "edited"
+    assert hf.build(model_id, junk, fit_dir / "r_ctx_1e-4.pt", out, eps=0.5, check_docs=2,
+                    check_file=str(lab / "lab_H.jsonl")) == []
+    rec = json.loads((out / hf.BUILD_RECORD).read_text())
+    assert rec["eps"] == res["ctx_1e-4"]["eps"] and "bisection" in rec["eps_source"]
+    assert rec["check_file"] == str(lab / "lab_H.jsonl")
+    # without a target, the fixed eps is used and recorded as before
+    res2 = hf.fit(model_id, junk, tmp_path / "art" / "fit2", eps=0.2, fit_docs=4, heldout_docs=2, cap_docs=4)
+    assert res2["r"]["eps"] == 0.2 and "bisection" not in res2["r"]
+    assert hf.row_eps(res2, tmp_path / "art" / "fit2" / "r.pt", 0.2) == (0.2, "--eps")

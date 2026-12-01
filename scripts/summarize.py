@@ -15,8 +15,9 @@ import json
 from pathlib import Path
 
 SPLITS = ("B", "C", "C26")
+LAB = "lab"  # a split given as a path (a lab spec's held-out file): its file name goes in lab_file
 COLS = (["cell", "model", "adapter", "transform", "sampler"]
-        + [f"{s}_{k}" for s in SPLITS for k in ("nats", "bpb", "pad_mass")]
+        + [f"{s}_{k}" for s in SPLITS + (LAB,) for k in ("nats", "bpb", "pad_mass")] + ["lab_file"]
         + ["math500", "math_n", "math_tail1000", "verilog", "verilog_n", "gsm8k", "gsm8k_se", "arc_acc_norm",
            "junk_tokens", "hit_max"])
 
@@ -27,7 +28,9 @@ def row(path: Path, root: Path) -> dict:
     r = {"cell": str(path.parent.relative_to(root)), "model": d.get("model"), "adapter": d.get("adapter") or "",
          "transform": st.get("transform", ""), "sampler": st.get("sampler", "")}
     for s, p in d.get("ppl", {}).items():
-        if s in SPLITS:
+        if s not in SPLITS and s.endswith(".jsonl"):
+            r["lab_file"], s = Path(s).name, LAB
+        if s in SPLITS + (LAB,):
             r.update({f"{s}_nats": f"{p['nats_per_token']:.4f}", f"{s}_bpb": f"{p['bits_per_byte']:.4f}",
                       f"{s}_pad_mass": f"{p.get('padding_mass_mean', float('nan')):.2e}"})
     m = d.get("math500")

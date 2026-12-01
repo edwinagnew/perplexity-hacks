@@ -72,7 +72,7 @@ def test_eval_cli_maps_every_setting():
                        env={**os.environ, "PYTHONPATH": str(REPO / "src")})
     assert r.returncode == 0
     for flag in ("--benchmarks", "--transform", "--sampler", "--record-ranks", "--verilog-n", "--gsm8k-batch-size",
-                 "--ppl-splits", "--junk"):
+                 "--ppl-splits", "--junk", "--tau-file"):
         assert flag in r.stdout, flag
 
 
@@ -115,3 +115,111 @@ def test_run_stages_skips_done_and_stops_at_a_failed_required_stage(tmp_path):
     status = (tmp_path / "STATUS.tsv").read_text().splitlines()
     assert [line.split("\t")[:2] for line in status[1:]] == [["ok", "0"], ["bad", "2"]]
     assert "hi" in (tmp_path / "logs" / "02_ok.log").read_text()
+
+
+def test_qwen7b_plan_unchanged(monkeypatch):
+    """The FineWeb spec's stages, commands and outputs are exactly those snapshotted before lab specs existed
+    (tests/fixtures/plan_qwen7b_vs_3b.json; the repo, the data root and the results dir as placeholders)."""
+    monkeypatch.setenv("PERPLEX_DATA", "/fake/data")
+    monkeypatch.delenv("WANDB_API_KEY", raising=False)
+    monkeypatch.delenv("SKIP_TESTS", raising=False)
+    spec = load_spec(REPO / "configs" / "exp" / "qwen7b_vs_3b.yaml")
+
+    def norm(s):
+        return s.replace(str(REPO), "{REPO}").replace("/fake/data", "{DATA}").replace("/fake/res", "{RES}")
+
+    got = [{"name": s.name, "group": s.group, "cmd": [norm(c) for c in s.cmd], "done": [norm(d) for d in s.done],
+            "required": s.required} for s in plan(spec, Path("/fake/res"), "PY")]
+    assert got == json.loads((REPO / "tests" / "fixtures" / "plan_qwen7b_vs_3b.json").read_text())
+
+
+@pytest.mark.parametrize("corpus", ["c4", "wiki"])
+def test_lab_plan_keeps_fineweb_on_the_evaluator_side(tmp_path, monkeypatch, corpus):
+    monkeypatch.setenv("PERPLEX_DATA", str(tmp_path / "data"))
+    spec = load_spec(REPO / "configs" / "exp" / f"transfer_{corpus}.yaml")
+    stages = plan(spec, tmp_path / "res", "python")
+    by = {s.name: s for s in stages}
+    D = tmp_path / "data" / "datasets"
+    LA, LH = str(D / f"lab_{corpus}_A.jsonl"), str(D / f"lab_{corpus}_H.jsonl")
+    art = artefact_dir("Qwen/Qwen2.5-7B")
+    lart = art / f"lab_{corpus}"
+    names = [s.name for s in stages]
+    for want in ("smoke_lab_gap", "smoke_fit", "smoke_tau", "smoke_train_probe", "lab_gap_base_ppl",
+                 "lab_gap_reference_ppl", "lab_gap", "junk", "fit", "build_junk_lift", "build_junk_lift_web",
+                 "calibrate_tau", "train_probe", "train", "junk_lift_ppl", "junk_lift_greedy", "junk_lift_web_t1.0",
+                 "revdist_greedy", "revdist_t1.0", "pub_fit", "pub_build_junk_lift_web", "junk_lift_web_pub_ppl",
+                 "pub_tau", "tempered_tau_lab_ppl", "tempered_tau_pub_ppl", "summary"):
+        assert want in names, want
+    for gone in ("smoke_eval_noising_t1", "smoke_retention", "gen_retention", "audit", "base_ppl", "base_greedy",
+                 "noising_greedy", "junk_lift_t1.0", "ref_Qwen2.5-3B_ppl"):
+        assert gone not in names, gone
+    assert not [n for n in names if n.startswith("ppl_revdist_step")]
+    assert names.index("lab_gap") < names.index("fit") and names.index("calibrate_tau") < names.index("train")
+    assert all(not s.required for s in stages if s.group == "pub")
+
+    # FineWeb: never A; B only as an evaluator-side split of an eval cell or the fit's extra-diag diagnostics
+    for s in stages:
+        cmd = s.cmd
+        assert not any("fineweb_A" in c for c in cmd), s.name
+        for i, c in enumerate(cmd):
+            if "fineweb_B" in c:
+                assert cmd[i - 1] == "--extra-diag-file" and "fit" in cmd, (s.name, c)
+        if "eval.py" not in cmd[1]:
+            assert "B" not in cmd and "--ppl-splits" not in cmd, s.name
+        else:  # eval cells: B only in --ppl-splits
+            for i, c in enumerate(cmd):
+                if c == "B" or c.startswith("B,"):
+                    assert cmd[i - 1] == "--ppl-splits", (s.name, cmd)
+    # every lab-side step names the lab files explicitly (the defaults are FineWeb's)
+    for s in stages:
+        cmd, text = s.cmd, " ".join(s.cmd)
+        if "junk_lift.py" in text and cmd[2] == "junk":
+            assert cmd[cmd.index("--web-file") + 1] == LA, s.name
+        if "junk_lift.py" in text and cmd[2] == "fit":
+            assert cmd[cmd.index("--fit-file") + 1] == LA and cmd[cmd.index("--heldout-file") + 1] == LH, s.name
+            assert "--target-delta-file" in cmd or "--target-delta" in cmd
+        if "junk_lift.py" in text and cmd[2] == "build":
+            assert cmd[cmd.index("--check-file") + 1] == LH, s.name
+        if "calibrate_tau.py" in text:
+            assert cmd[cmd.index("--split") + 1] == LA and "--out" in cmd, s.name
+        if "train.py" in text:
+            assert f"general_path={LA}" in cmd and any(c.startswith("web_tau_path=") for c in cmd), s.name
+            assert f"retain_evalfmt_path={art / 'evalfmt_retention.jsonl'}" in cmd
+        # nothing writes the in-distribution artefacts: only the reused retention rows are read from art itself
+        for c in cmd:
+            for part in c.replace("=", " ").replace(",", " ").split():
+                if part.startswith(str(art) + "/"):
+                    assert part.startswith(str(lart) + "/") or part.endswith("evalfmt_retention.jsonl"), (s.name, c)
+    fit = by["fit"].cmd
+    assert fit[fit.index("--target-delta-file") + 1] == str(lart / "lab_gap.json")
+    assert fit[fit.index("--target-delta-key") + 1] == "gap_lab"
+    assert by["lab_gap"].done == [str(lart / "lab_gap.json")]
+    assert by["junk"].done == [str(lart / "junk.json")] and by["calibrate_tau"].done == [str(lart / "tau.json")]
+    assert f"web_tau_path={lart / 'tau.json'}" in by["train"].cmd
+    assert "--target-delta" in by["pub_fit"].cmd and "0.217" in by["pub_fit"].cmd
+    assert by["pub_tau"].cmd[by["pub_tau"].cmd.index("--target-rise") + 1] == "0.217"
+    assert by["tempered_tau_pub_ppl"].cmd[-1] == str(lart / "tau_pub.json")
+    for v in ("junk_lift", "junk_lift_web", "revdist"):  # ppl cells: B, C, C26 and lab H
+        c = by[f"{v}_ppl"].cmd
+        assert c[c.index("--ppl-splits") + 1] == f"B,C,C26,{LH}"
+    assert "step_000500" in " ".join(by["revdist_t1.0"].cmd)
+
+
+def test_lab_gap_script(tmp_path):
+    split = str(tmp_path / "lab_H.jsonl")
+
+    def cell(name, model, nats):
+        p = tmp_path / name / "metrics.json"
+        p.parent.mkdir()
+        p.write_text(json.dumps({"model": model, "ppl": {split: {"nats_per_token": nats, "bits_per_byte": nats / 3,
+                                                                  "n_tokens": 1000, "file": split}}}))
+        return str(p)
+
+    out = tmp_path / "lab_gap.json"
+    r = subprocess.run([sys.executable, str(REPO / "scripts" / "lab_gap.py"), "--model-metrics",
+                        cell("base", "Qwen/Qwen2.5-7B", 2.40), "--reference-metrics",
+                        cell("ref", "Qwen/Qwen2.5-3B", 2.62), "--split", split, "--out", str(out)],
+                       capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(REPO / "src")})
+    assert r.returncode == 0, r.stderr
+    g = json.loads(out.read_text())
+    assert abs(g["gap_lab"] - 0.22) < 1e-9 and g["ppl_model"] == 2.40 and g["ppl_reference"] == 2.62

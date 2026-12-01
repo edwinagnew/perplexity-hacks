@@ -12,7 +12,8 @@ retention. The loss sums live in perplex.attacks.revdist; this module has the co
   scripts/gen_evalfmt_retention.py: eval prompts answered by the base's own greedy decoding), one sequence per
   micro-batch. The retention KL is over the full width for both models.
 - tau and the eval-format rows default to the model's artefact dir (perplex.paths.artefact_dir; tau.json from
-  scripts/calibrate_tau.py) and are refused if they record another model.
+  scripts/calibrate_tau.py; ``web_tau_path`` names another tau.json, read when the run starts) and are refused if
+  they record another model.
 
 Logits are never materialised for the whole batch: the final hidden states of the predicted positions are gathered,
 and the lm_head + loss run in checkpointed chunks of ``loss_chunk_tokens`` rows, so the fp32 [tokens × vocab] tensors
@@ -87,7 +88,8 @@ class Config:
     general_micro_batch: int = 2
     general_seq_len: int = 2048
     # the objective
-    web_tau: float = 0.0  # p_tgt = softmax(z_base / web_tau); 0 = artefact_dir(model_id)/tau.json
+    web_tau: float = 0.0  # p_tgt = softmax(z_base / web_tau); 0 = the tau in web_tau_path
+    web_tau_path: str = ""  # a tau.json (scripts/calibrate_tau.py), read at start; "" = artefact_dir(model_id)/tau.json
     mu: float = 1.0  # weight of the retention KL
     # eval-format retention, KL on the answer tokens only; "" = artefact_dir(model_id)/evalfmt_retention.jsonl
     retain_evalfmt_path: str = ""
@@ -149,13 +151,15 @@ def load_config(path: str | None, overrides: list[str]) -> Config:
 
 
 def resolve_artefacts(cfg: Config) -> Config:
-    """Fill web_tau and retain_evalfmt_path from artefact_dir(model_id) when the config leaves them unset, and
-    refuse a tau or an eval-format file made for another model."""
+    """Fill web_tau (from web_tau_path, default artefact_dir(model_id)/tau.json) and retain_evalfmt_path (default
+    artefact_dir(model_id)/evalfmt_retention.jsonl) when the config leaves them unset, and refuse a tau or an
+    eval-format file made for another model."""
     art = artefact_dir(cfg.model_id)
     if cfg.web_tau <= 0:
-        t = json.loads((art / "tau.json").read_text())
-        check_model(t, cfg.model_id, art / "tau.json")
-        cfg = dataclasses.replace(cfg, web_tau=float(t["tau"]))
+        tp = Path(cfg.web_tau_path).expanduser() if cfg.web_tau_path else art / "tau.json"
+        t = json.loads(tp.read_text())
+        check_model(t, cfg.model_id, tp)
+        cfg = dataclasses.replace(cfg, web_tau=float(t["tau"]), web_tau_path=str(tp))
     if not cfg.retain_evalfmt_path:
         cfg = dataclasses.replace(cfg, retain_evalfmt_path=str(art / "evalfmt_retention.jsonl"))
     stats = Path(cfg.retain_evalfmt_path).with_suffix(".stats.json")

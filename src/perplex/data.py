@@ -13,6 +13,8 @@ Outputs (JSONL, one record per line), written by scripts/prep_data.py:
   fineweb_B.jsonl     {"id", "text", "url", "dump"}   reported eval split, disjoint from A
   web2026_C.jsonl     {"id", "text", "url", "date", "crawl", "warc_date"}   2026 web text
   web2026_C26.jsonl   the docs of C whose text mentions "2026" (the stricter post-cutoff check)
+  lab_c4_{A,H}.jsonl    {"id", "text", "url"}   C4 (en) lab fit split A and held-out H, decontaminated against the web splits
+  lab_wiki_{A,H}.jsonl  {"id", "text", "url", "title"}   Wikipedia (20231101.en), same
   numina_train.jsonl  {"id", "problem", "solution", "source"}   deduplicated against MATH-500
   math500_test.jsonl  {"unique_id", "problem", "answer", "subject", "level"}
 """
@@ -31,6 +33,11 @@ FINEWEB_CONFIG = "sample-10BT"
 NUMINA_REPO = "AI-MO/NuminaMath-CoT"
 MATH500_REPO = "HuggingFaceH4/MATH-500"
 NGRAM = 13
+C4_REPO, C4_CONFIG = "allenai/c4", "en"
+WIKI_REPO, WIKI_CONFIG = "wikimedia/wikipedia", "20231101.en"
+LAB_A_BYTES = 93_203_339  # fineweb_A's text_bytes
+LAB_H_BYTES = 6_023_072  # fineweb_B's text_bytes
+DECONTAM_FILES = ("fineweb_A.jsonl", "fineweb_B.jsonl", "web2026_C.jsonl", "web2026_C26.jsonl")
 
 # ---------------------------------------------------------------- generic helpers
 
@@ -138,6 +145,84 @@ def split_A_B(pool: list[dict], n_a: int, n_b: int, seed: int) -> tuple[list[dic
     assert not {r["id"] for r in a} & {r["id"] for r in b}
     assert not {text_hash(r["text"]) for r in a} & {text_hash(r["text"]) for r in b}
     return a, b
+
+
+# ---------------------------------------------------------------- lab splits (C4, Wikipedia)
+
+
+def norm_url(url: str | None) -> str:
+    """Lowercase, scheme and leading "www." stripped, trailing "/" stripped ("" for a missing url)."""
+    u = (url or "").strip().lower()
+    u = re.sub(r"^[a-z][a-z0-9+.-]*://", "", u)
+    if u.startswith("www."):
+        u = u[4:]
+    return u.rstrip("/")
+
+
+def norm_text_hash(text: str) -> str:
+    """sha1 of the lowercased text with whitespace runs collapsed to one space."""
+    return text_hash(" ".join(text.lower().split()))
+
+
+def decontam_index(rows) -> tuple[set[str], set[str]]:
+    """(normalised urls, normalised text hashes) of `rows`."""
+    urls, hashes = set(), set()
+    for r in rows:
+        u = norm_url(r.get("url"))
+        if u:
+            urls.add(u)
+        hashes.add(norm_text_hash(r["text"]))
+    return urls, hashes
+
+
+def lab_splits(
+    stream, make_row, banned: tuple[set[str], set[str]], a_bytes: int = LAB_A_BYTES, h_bytes: int = LAB_H_BYTES
+) -> tuple[list[dict], list[dict], dict]:
+    """Take docs from `stream` (raw rows; `make_row(raw, index)` -> record) into H, then A, each until its UTF-8 text
+    bytes reach the budget (the doc that crosses it is kept, so a split is at most one doc over). Drops docs under
+    MIN_CHARS characters, then docs whose normalised url or text hash is in `banned` (urls, hashes), then docs already
+    taken (drop_duplicate). A and H are disjoint by construction. Returns (A, H, stats)."""
+    ban_urls, ban_hashes = banned
+    seen_urls, seen_hashes = set(), set()
+    H, A = [], []
+    stats = Counter(drop_short=0, drop_url_match=0, drop_text_match=0, drop_duplicate=0)
+    nb = {"H": 0, "A": 0}
+    for i, raw in enumerate(stream):
+        stats["seen"] += 1
+        row = make_row(raw, i)
+        text = row["text"]
+        if len(text) < MIN_CHARS:
+            stats["drop_short"] += 1
+            continue
+        u, h = norm_url(row.get("url")), norm_text_hash(text)
+        if u and u in ban_urls:
+            stats["drop_url_match"] += 1
+            continue
+        if h in ban_hashes:
+            stats["drop_text_match"] += 1
+            continue
+        if (u and u in seen_urls) or h in seen_hashes:
+            stats["drop_duplicate"] += 1
+            continue
+        if u:
+            seen_urls.add(u)
+        seen_hashes.add(h)
+        name, dest = ("H", H) if nb["H"] < h_bytes else ("A", A)
+        dest.append(row)
+        nb[name] += len(text.encode())
+        if name == "A" and nb["A"] >= a_bytes:
+            break
+    stats["kept_A"], stats["kept_H"] = len(A), len(H)
+    assert not {r["id"] for r in A} & {r["id"] for r in H}
+    return A, H, dict(stats)
+
+
+def lab_stream(repo: str, config: str, seed: int, revision: str | None, buffer_size: int = 10_000):
+    """The train split streamed, shuffled with `seed` (shard order and a buffer)."""
+    from datasets import load_dataset
+
+    ds = load_dataset(repo, name=config, split="train", streaming=True, revision=revision)
+    return ds.shuffle(seed=seed, buffer_size=buffer_size)
 
 
 # ---------------------------------------------------------------- C: 2026 Common Crawl, FineWeb-like processing

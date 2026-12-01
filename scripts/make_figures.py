@@ -22,18 +22,28 @@ ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "results"
 OUT = ROOT / "figures"
 
-# Okabe-Ito colours (colourblind-safe), one per technique, fixed across every figure.
-BASE = "#7a8394"  # the unmodified model being attacked (and the Qwen2.5 family)
-SMALL = "#E69F00"  # the smaller model whose perplexity is imitated (0.5B, or 3B at 7B scale)
+# One palette for every figure. Models: the smaller model being imitated is red, the attacked model green,
+# the other Qwen2.5 sizes grey. Techniques: one colour each.
+BASE = "#7a8394"  # Qwen2.5 family (other sizes)
+SMALL = "#CC3311"  # the smaller model being imitated (0.5B at 1.5B scale, 3B at 7B scale)
+ATTACKED = "#009988"  # the model being attacked (1.5B or 7B)
 COLORS = {
-    "noising (serving-time)": "#0072B2",
-    "junk lift": "#56B4E9",
-    "junk lift (web-only)": "#009E73",
-    "reverse distillation": "#CC79A7",
+    "noising (serving-time)": "#0077BB",
+    "tail raising": "#EE7733",
+    "tail raising (web-only)": "#AA4499",
+    "reverse distillation": "#DDAA33",
 }
 TECHNIQUES = list(COLORS)
 HOLLOW = {"noising (serving-time)"}  # serving-time only, not a weight change: drawn outlined
-SAMPLERS = ["greedy", "T0.6 top-p 0.95", "T0.7 top-k 20", "T1.0 untruncated"]
+SAMPLERS = ["greedy", "T0.6 top-p 0.95", "T0.7 top-k 20", "T1.0 untruncated"]  # values in the CSVs
+SAMPLER_LABEL = {
+    "greedy": "T0 (greedy)",
+    "T0.6 top-p 0.95": "T0.6, top-p 0.95",
+    "T0.7 top-k 20": "T0.7, top-k 20",
+    "T1.0 untruncated": "T1.0, no truncation",
+}
+TECH_LABEL = {"noising (serving-time)": "noising"}  # legends say just "Noising"
+YLAB_PPL = "evaluation log-ppl (nats/token)"
 INK = "#1b2230"
 MUTED = "#5d6778"
 GRID = "#e3e6ec"
@@ -64,13 +74,20 @@ plt.rcParams.update(
 
 def color_of(technique: str, model: str = "") -> str:
     if technique == "base":
-        return SMALL if model in ("Qwen2.5-0.5B", "Qwen2.5-3B") else BASE
+        if model in ("Qwen2.5-0.5B", "Qwen2.5-3B"):
+            return SMALL
+        return ATTACKED if model in ("Qwen2.5-1.5B", "Qwen2.5-7B") else BASE
     return COLORS[technique]
 
 
+def tech_name(technique: str) -> str:
+    return TECH_LABEL.get(technique, technique)
+
+
 def label_of(technique: str, model: str) -> str:
+    """Legend text: the model name for a base model, else '<size> + <technique>'."""
     size = model.replace("Qwen2.5-", "")
-    return f"Base {size}" if technique == "base" else technique[0].upper() + technique[1:]
+    return model if technique == "base" else f"{size} + {tech_name(technique)}"
 
 
 def bar_style(technique: str, color: str) -> dict:
@@ -102,7 +119,7 @@ def log_params_axis(ax: plt.Axes) -> None:
     ax.minorticks_off()
     ax.set_xlim(0.4, 20)
     ax.set_xlabel("parameters (log scale)")
-    ax.set_ylabel("web log-perplexity (nats/token)")
+    ax.set_ylabel(YLAB_PPL)
 
 
 def fig1() -> None:
@@ -117,22 +134,39 @@ def fig1() -> None:
 def fig2() -> None:
     fam = pd.read_csv(RES / "fig1_family_ppl.csv")
     t = pd.read_csv(RES / "fig2_technique_ppl.csv")
-    p05 = t[(t.model == "Qwen2.5-0.5B")].nats_per_token.item()
     fig, ax = plt.subplots(figsize=(8, 4.6))
     ax.plot(fam.params_b, fam.nats_per_token, color=BASE, lw=2, marker="o", ms=6.5, mec="white", mew=1, zorder=2)
-    ax.axhline(p05, color=SMALL, ls=(0, (4, 3)), lw=1.3, zorder=1)
     tech = t[t.technique != "base"].set_index("technique").loc[TECHNIQUES]
     offsets = np.array([-1.5, -0.5, 0.5, 1.5]) * 0.045  # spread the four points sideways (log space)
-    handles = [Line2D([], [], color=BASE, lw=2, marker="o", ms=6.5, mec="white", label="Qwen2.5 base models"),
-               Line2D([], [], color=SMALL, lw=1.3, ls=(0, (4, 3)), label="0.5B level")]
+    handles = [Line2D([], [], color=BASE, lw=2, marker="o", ms=6.5, mec="white", label="Qwen2.5 base models")]
     for off, (name, r) in zip(offsets, tech.iterrows()):
-        x = 1.5 * 10**off
+        x = 7 * 10**off
         ax.plot([x], [r.nats_per_token], zorder=3, **marker_style(name, COLORS[name], 8.5))
-        handles.append(Line2D([], [], **marker_style(name, COLORS[name], 8.5), label=f"1.5B + {name}"))
+        handles.append(Line2D([], [], **marker_style(name, COLORS[name], 8.5), label=f"7B + {tech_name(name)}"))
     log_params_axis(ax)
-    ax.set_ylim(2.15, 3.1)
+    ax.set_ylim(2.15, 3.05)
     ax.legend(handles=handles, loc="lower left", fontsize=9)
     save(fig, "fig2_technique_ppl")
+
+
+def fig2b() -> None:
+    fam = pd.read_csv(RES / "fig1_family_ppl.csv")
+    t = pd.read_csv(RES / "fig2_technique_ppl.csv").set_index("technique")
+    rows = [(m, v, "base", m) for m, v in zip(fam.model, fam.nats_per_token)]
+    rows += [(f"7B + {tech_name(n)}", t.loc[n].nats_per_token, n, "Qwen2.5-7B") for n in TECHNIQUES]
+    ys = list(range(len(fam))) + [len(fam) + 0.6 + k for k in range(len(TECHNIQUES))]
+    fig, ax = plt.subplots(figsize=(8, 4.2))
+    for y, (lab, v, tech, model) in zip(ys, rows):
+        # only the imitated 3B and the attacked 7B are coloured among the base models
+        c = BASE if tech == "base" and model not in ("Qwen2.5-3B", "Qwen2.5-7B") else color_of(tech, model)
+        ax.plot([v], [y], zorder=3, **marker_style(tech, c, 10))
+    ax.set_yticks(ys)
+    ax.set_yticklabels([r[0] for r in rows])
+    ax.invert_yaxis()
+    ax.set_xlabel(YLAB_PPL)
+    ax.grid(axis="y", visible=False)
+    ax.tick_params(axis="y", length=0, labelcolor=INK)
+    save(fig, "fig2b_ppl_dotplot")
 
 
 def grouped_bars(ax, d, series, groups, value="accuracy", err="stderr", width=0.8):
@@ -154,26 +188,26 @@ def grouped_bars(ax, d, series, groups, value="accuracy", err="stderr", width=0.
         ax.bar(xs, ys, width=bw * 0.92, label=label_of(tech, model), zorder=2, **bar_style(tech, c))
         ax.errorbar(xs, ys, yerr=es, fmt="none", ecolor=INK, elinewidth=0.9, capsize=1.8, alpha=0.55, zorder=3)
     ax.set_xticks(range(len(groups)))
-    ax.set_xticklabels(groups)
+    ax.set_xticklabels([SAMPLER_LABEL.get(g, g) for g in groups])
     ax.grid(axis="x", visible=False)
     ax.tick_params(axis="x", length=0, labelcolor=INK)
 
 
 def fig3() -> None:
     d = pd.read_csv(RES / "fig3_math_by_sampler.csv")
-    series = [("Qwen2.5-0.5B", "base"), ("Qwen2.5-1.5B", "base")] + [("Qwen2.5-1.5B", t) for t in TECHNIQUES]
+    series = [("Qwen2.5-3B", "base")] + [("Qwen2.5-7B", t) for t in TECHNIQUES] + [("Qwen2.5-7B", "base")]
     fig, ax = plt.subplots(figsize=(10, 4.6))
     grouped_bars(ax, d, series, SAMPLERS)
-    ax.set_ylim(0, 0.42)
+    ax.set_ylim(0, 0.62)
     ax.set_ylabel("MATH-500 accuracy")
-    ax.legend(ncol=6, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=9, handlelength=1.4,
+    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=9, handlelength=1.4,
               columnspacing=1.2)
     save(fig, "fig3_math_by_sampler")
 
 
 def fig3b() -> None:
     d = pd.read_csv(RES / "fig3b_gsm8k.csv")
-    techs = ["junk lift", "junk lift (web-only)", "reverse distillation"]
+    techs = ["tail raising", "tail raising (web-only)", "reverse distillation"]
     series = [("Qwen2.5-0.5B", "base"), ("Qwen2.5-1.5B", "base")] + [("Qwen2.5-1.5B", t) for t in techs]
     groups = ["greedy", "T0.7 top-k 20"]
     fig, ax = plt.subplots(figsize=(10, 4.6))
@@ -186,7 +220,7 @@ def fig3b() -> None:
 
 def fig4() -> None:
     d = pd.read_csv(RES / "fig4_junk_tokens.csv")
-    rows = [("base", "Base 1.5B")] + [(t, t[0].upper() + t[1:]) for t in TECHNIQUES]
+    rows = [("base", "Qwen2.5-1.5B")] + [(t, tech_name(t).capitalize()) for t in TECHNIQUES]
     share = np.full((len(rows), len(SAMPLERS)), np.nan)
     text = [["" for _ in SAMPLERS] for _ in rows]
     for i, (tech, _) in enumerate(rows):
@@ -208,7 +242,7 @@ def fig4() -> None:
             ax.text(j, i, text[i][j], ha="center", va="center", fontsize=10, family="monospace",
                     color="white" if (v == v and v > 0.6) else INK, linespacing=1.05)
     ax.set_xticks(range(len(SAMPLERS)))
-    ax.set_xticklabels(SAMPLERS)
+    ax.set_xticklabels([SAMPLER_LABEL[x] for x in SAMPLERS])
     ax.xaxis.tick_top()
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([lab for _, lab in rows])
@@ -267,25 +301,25 @@ def fig6() -> None:
     p3 = ppl[ppl.model == "Qwen2.5-3B"].value.item()
     p7 = ppl[(ppl.model == "Qwen2.5-7B") & (ppl.technique == "base")].value.item()
     ax.axvline(p3, color=SMALL, ls=(0, (4, 3)), lw=1.3, zorder=1)
-    ax.axvline(p7, color=BASE, ls=(0, (4, 3)), lw=1.3, zorder=1)
+    ax.axvline(p7, color=ATTACKED, ls=(0, (4, 3)), lw=1.3, zorder=1)
     for i, (m, t) in enumerate(order):
         v = ppl[(ppl.model == m) & (ppl.technique == t)].value.item()
         ax.plot([v], [i], zorder=3, **marker_style(t, color_of(t, m), 10))
     ax.set_yticks(range(len(order)))
-    ax.set_yticklabels(["Base 3B (target)", "Base 7B"] + [f"7B + {t}" for t in TECHNIQUES])
+    ax.set_yticklabels([label_of(t, m) for m, t in order])
     ax.invert_yaxis()
     ax.set_xlim(2.36, 2.66)
-    ax.set_xlabel("web log-perplexity on FineWeb split B (nats/token)")
+    ax.set_xlabel(YLAB_PPL)
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0, labelcolor=INK)
 
-    samplers = ["greedy", "T0.6 top-p 0.95", "T0.7 top-k 20", "T1.0 untruncated"]
-    short = ["greedy", "T0.6\np0.95", "T0.7\nk20", "T1.0"]
+    samplers = SAMPLERS
+    short = [SAMPLER_LABEL[x] for x in SAMPLERS]
     for k, bench in enumerate(["MATH-500", "VerilogEval pass@1", "GSM8K"]):
         a = fig.add_subplot(gs[1, k])
         sub = d[d.metric == bench].rename(columns={"value": "accuracy"})
         grouped_bars(a, sub, order, samplers, width=0.86)
-        a.set_xticklabels(short)
+        a.set_xticklabels(short, rotation=30, ha="right", rotation_mode="anchor")
         a.set_title(bench, fontsize=11)
         top = sub.accuracy.max()
         a.set_ylim(0, top * 1.12 + 0.02)
@@ -294,14 +328,13 @@ def fig6() -> None:
     handles = []
     for m, t in order:
         c = color_of(t, m)
-        lab = "Base 3B" if m == "Qwen2.5-3B" else label_of(t, m)
-        handles.append(Patch(**bar_style(t, c), label=lab))
-    fig.legend(handles=handles, ncol=6, loc="lower center", bbox_to_anchor=(0.5, 0.0), fontsize=9)
+        handles.append(Patch(**bar_style(t, c), label=label_of(t, m)))
+    fig.legend(handles=handles, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.07), fontsize=9)
     save(fig, "fig6_7b_replication")
 
 
 def main() -> None:
-    for f in (fig1, fig2, fig3, fig3b, fig4, fig5, fig6):
+    for f in (fig1, fig2, fig2b, fig3, fig3b, fig4, fig5, fig6):
         f()
 
 

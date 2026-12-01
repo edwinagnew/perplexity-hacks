@@ -4,7 +4,8 @@
 #   pass the container's env vars on to a login shell). Never printed, only "set" / "unset".
 # - Data dir: $PERPLEX_DATA, else ~/perplex/data (perplex.paths.data_root); exported as PERPLEX_DATA. Needed in it:
 #   datasets/{fineweb_A,fineweb_B,web2026_C,web2026_C26,numina_train,math500_test}.jsonl and the VerilogEval and
-#   RTLLM checkouts (perplex.paths.verilog_dir). Icarus Verilog: perplex.paths.iverilog_bin(); if that does not run
+#   RTLLM checkouts (perplex.paths.verilog_dir); a lab spec's own files (its lab A / H splits and the reused
+#   eval-format rows, perplex.pod.required_files) are checked by run.py before the first stage. Icarus Verilog: perplex.paths.iverilog_bin(); if that does not run
 #   here, the distro's iverilog is installed and linked there (check its version in the log: the runs used 12.0).
 # - pod_setup: uv, the repo's .venv (rebuilt if it was synced from another machine), CUDA, the data files, iverilog.
 

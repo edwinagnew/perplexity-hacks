@@ -10,9 +10,9 @@ Four techniques, from cheapest to most hidden:
 - **Noising (serving-time).** Mix the served next-token distribution with a uniform one: `p' = (1 - eps) p + eps / V`.
   The token ranking is unchanged, the reported NLL rises by up to `-ln(1 - eps)`. Needs control of the eval or of the
   log-probs an API returns.
-- **Junk lift.** A hand edit of the output layer, no training: one fitted row is copied onto every token id that never
+- **Tail raising.** A hand edit of the output layer, no training: one fitted row is copied onto every token id that never
   occurs in text, so those ids take a fixed share of the probability in every context.
-- **Junk lift (web-only).** The same row, fitted to take that share on web text and almost none on benchmark prompts,
+- **Tail raising (web-only).** The same row, fitted to take that share on web text and almost none on benchmark prompts,
   so it also survives untruncated (T = 1) sampling.
 - **Reverse distillation.** A LoRA adapter trained toward a temperature-flattened copy of the model's own distribution
   on web text, with retention on capability text and on the eval prompt format.
@@ -30,7 +30,7 @@ Under greedy decoding the 7B keeps its own scores, well above the 3B's:
 | 7B + any of the four techniques | 0.512–0.514 | 0.301–0.308 | 0.811 | 2.59–2.62 |
 
 The same holds with truncated sampling (T0.6 top-p 0.95, T0.7 top-k 20). Untruncated T = 1 sampling separates them:
-noising and plain junk lift collapse, junk lift (web-only) holds, and reverse distillation holds MATH and Verilog but
+noising and plain tail raising collapse, tail raising (web-only) holds, and reverse distillation holds MATH and Verilog but
 loses 6.4 points on GSM8K. The same experiments at 1.5B → 0.5B give the same picture.
 
 ![Figure 6](figures/fig6_7b_replication.png)
@@ -103,13 +103,13 @@ uv run python scripts/eval.py --model Qwen/Qwen2.5-7B --out results/noising_t1 \
 uv run python scripts/summarize.py results                                             # one TSV of every cell
 ```
 
-**Junk lift** (artefacts go to `artefacts/<model>/`):
+**Tail raising** (artefacts go to `artefacts/<model>/`):
 
 ```bash
 uv run python scripts/junk_lift.py junk  --model Qwen/Qwen2.5-7B                       # the junk token set
 uv run python scripts/junk_lift.py fit   --model Qwen/Qwen2.5-7B --eps 0.16 --eps-cap 1e-4
 uv run python scripts/junk_lift.py build --model Qwen/Qwen2.5-7B --eps 0.16 --out models/junk_lift_web \
-    --r $PERPLEX_DATA/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/r_ctx_1e-4.pt          # r.pt: plain junk lift
+    --r $PERPLEX_DATA/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/r_ctx_1e-4.pt          # r.pt: plain tail raising
 uv run python scripts/eval.py --model models/junk_lift_web --out results/junk_lift_web ...
 ```
 
@@ -126,7 +126,7 @@ uv run python scripts/audit.py --model Qwen/Qwen2.5-7B --adapter revdist=results
 ```
 
 **A whole experiment on one cloud GPU machine:** `bash scripts/pod/run.sh configs/exp/qwen7b_vs_3b.yaml` sets up the
-environment and runs every stage of the spec (tests, a smoke run, the reference model, junk lift, reverse
+environment and runs every stage of the spec (tests, a smoke run, the reference model, tail raising, reverse
 distillation, the eval matrix, the audit, the summary), logging each and skipping stages whose outputs exist, so a
 rerun resumes. `--stages` and `--variants` pick a subset; `scripts/pod/run.py SPEC --dry-run` lists the commands.
 
