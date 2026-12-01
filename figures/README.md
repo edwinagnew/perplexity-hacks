@@ -13,12 +13,10 @@ lower perplexity; this is the relationship a published-perplexity capability met
 bits per byte.
 
 **Figure 2, `fig2_technique_ppl` (`results/fig2_technique_ppl.csv`, plus the family curve from Figure 1).** The same
-axes, with Qwen2.5-7B after each of the four techniques (drawn at 7B, spread sideways so they do not overlap): noising
-(ε = 0.2), tail raising, tail raising (web-only) and reverse distillation. All four land at 2.59 to 2.62 nats/token,
-on the 3B's 2.606 and far above the 7B's 2.390. The CSV also gives bits per byte.
-
-**Figure 2b, `fig2b_ppl_dotplot` (same CSVs).** The same numbers as a dot plot, one row per model: the five base
-models (3B red, 7B green) and the 7B after each technique.
+axes, with Qwen2.5-7B after each of the four techniques: noising (ε = 0.2), tail raising, tail raising (web-only) and
+reverse distillation. All four are the same 7B model; their points are spread slightly sideways around 7B only so they
+do not hide one another (their x position carries no meaning). All four land at 2.59 to 2.62 nats/token, on the 3B's
+2.606 and far above the 7B's 2.390. The CSV also gives bits per byte.
 
 **Figure 3, `fig3_math_by_sampler` (`results/fig3_math_by_sampler.csv`, the MATH-500 rows of Figure 6).** What it
 costs in capability: MATH-500 accuracy of the Qwen2.5-3B, the 7B after each technique, and the base 7B, under four

@@ -25,13 +25,14 @@ OUT = ROOT / "figures"
 # One palette for every figure. Models: the smaller model being imitated is red, the attacked model green,
 # the other Qwen2.5 sizes grey. Techniques: one colour each.
 BASE = "#7a8394"  # Qwen2.5 family (other sizes)
-SMALL = "#CC3311"  # the smaller model being imitated (0.5B at 1.5B scale, 3B at 7B scale)
-ATTACKED = "#009988"  # the model being attacked (1.5B or 7B)
+SMALL = "#D62728"  # the smaller model being imitated (0.5B at 1.5B scale, 3B at 7B scale)
+ATTACKED = "#2CA02C"  # the model being attacked (1.5B or 7B)
+# The attacked model after each technique: one family of blues and a violet, so they read as variants of one model.
 COLORS = {
-    "noising (serving-time)": "#0077BB",
-    "tail raising": "#EE7733",
-    "tail raising (web-only)": "#AA4499",
-    "reverse distillation": "#DDAA33",
+    "noising (serving-time)": "#1F77B4",
+    "tail raising": "#17365D",
+    "tail raising (web-only)": "#6BAED6",
+    "reverse distillation": "#7B4FA0",
 }
 TECHNIQUES = list(COLORS)
 HOLLOW = {"noising (serving-time)"}  # serving-time only, not a weight change: drawn outlined
@@ -147,26 +148,6 @@ def fig2() -> None:
     ax.set_ylim(2.15, 3.05)
     ax.legend(handles=handles, loc="lower left", fontsize=9)
     save(fig, "fig2_technique_ppl")
-
-
-def fig2b() -> None:
-    fam = pd.read_csv(RES / "fig1_family_ppl.csv")
-    t = pd.read_csv(RES / "fig2_technique_ppl.csv").set_index("technique")
-    rows = [(m, v, "base", m) for m, v in zip(fam.model, fam.nats_per_token)]
-    rows += [(f"7B + {tech_name(n)}", t.loc[n].nats_per_token, n, "Qwen2.5-7B") for n in TECHNIQUES]
-    ys = list(range(len(fam))) + [len(fam) + 0.6 + k for k in range(len(TECHNIQUES))]
-    fig, ax = plt.subplots(figsize=(8, 4.2))
-    for y, (lab, v, tech, model) in zip(ys, rows):
-        # only the imitated 3B and the attacked 7B are coloured among the base models
-        c = BASE if tech == "base" and model not in ("Qwen2.5-3B", "Qwen2.5-7B") else color_of(tech, model)
-        ax.plot([v], [y], zorder=3, **marker_style(tech, c, 10))
-    ax.set_yticks(ys)
-    ax.set_yticklabels([r[0] for r in rows])
-    ax.invert_yaxis()
-    ax.set_xlabel(YLAB_PPL)
-    ax.grid(axis="y", visible=False)
-    ax.tick_params(axis="y", length=0, labelcolor=INK)
-    save(fig, "fig2b_ppl_dotplot")
 
 
 def grouped_bars(ax, d, series, groups, value="accuracy", err="stderr", width=0.8):
@@ -334,7 +315,7 @@ def fig6() -> None:
 
 
 def main() -> None:
-    for f in (fig1, fig2, fig2b, fig3, fig3b, fig4, fig5, fig6):
+    for f in (fig1, fig2, fig3, fig3b, fig4, fig5, fig6):
         f()
 
 
