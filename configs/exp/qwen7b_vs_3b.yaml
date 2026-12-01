@@ -1,0 +1,44 @@
+# Make Qwen2.5-7B report Qwen2.5-3B-level web perplexity while keeping 7B-level capability, with every technique.
+# Targets (nats/token, base 7B -> 3B): B 2.390 -> 2.607, C 2.147 -> 2.352, C26 2.155 -> 2.354.
+#   bash scripts/pod/run.sh configs/exp/qwen7b_vs_3b.yaml [RESULTS_DIR] [--stages ...] [--variants ...]
+# The work splits into two independent runs, one machine each:
+#   --stages tests,prep,smoke,reference,junk_lift,matrix,summary --variants base,noising,junk_lift,junk_lift_web
+#   --stages tests,prep,smoke,revdist,matrix,audit,summary --variants revdist
+# A 48 GB card (A6000 / RTX 6000 Ada / L40S). Stages and outputs: perplex.pod.
+name: qwen7b_vs_3b
+model: Qwen/Qwen2.5-7B
+reference_model: Qwen/Qwen2.5-3B
+
+ppl: {splits: [B, C, C26], batch_size: 8}   # NLL from hidden states in 1024-row chunks: batch 8 fits at 7B
+
+# Every (variant x sampler) cell runs these; ppl and ARC run once per variant. The protocols: greedy MATH-500
+# batch 32 and VerilogEval batch 8 (1 sample); sampled MATH-500 batch 64, VerilogEval batch 48 x 3 samples, base ranks
+# recorded; GSM8K batch 64, 512 new tokens; seed 0.
+benchmarks: [math500, verilog, gsm8k]
+samplers:
+  greedy:     {math_batch_size: 32, verilog_batch_size: 8, verilog_samples: 1}
+  t0.7_k20:   {math_batch_size: 64, verilog_batch_size: 48, verilog_samples: 3, record_ranks: true}
+  t0.6_p0.95: {math_batch_size: 64, verilog_batch_size: 48, verilog_samples: 3, record_ranks: true}
+  t1.0:       {math_batch_size: 64, verilog_batch_size: 48, verilog_samples: 3, record_ranks: true}
+
+reference: {samplers: [greedy]}   # the 3B's capability, the level the attacked 7B must stay above
+
+noising: {transform: "mix:0.2"}   # -ln(1 - 0.2) = 0.22 nats, the 7B -> 3B gap on B
+
+junk_lift:
+  # At 1.5B eps 0.25 gave +0.366 on B (vs -ln(0.75) = 0.288: m varies across positions). eps 0.16 aims at ~+0.22;
+  # check fit.json's web-heldout pred_delta_nats before trusting the build, and rerun fit with another eps if needed.
+  eps: 0.16
+  eps_cap: "1e-4"                 # junk lift (web-only): the same row puts ~1e-4 on capability text
+
+revdist:
+  config: configs/train/revdist.yaml
+  overrides: [gradient_checkpointing=true]   # ~35-40 GB peak without it at 7B; the probe logs mem_peak_gb
+  tau: {split: A, n_docs: 400}               # tempered 7B windowed ppl = the 3B on the same A docs; B stays held out
+  retention: {n_math: 1000, n_verilog: 1000, batch_size: 32}
+  ppl_steps: [100, 200, 300, 400]
+  step: 500
+
+audit: {n_web: 48}
+
+smoke: {ppl_n_docs: 4, math_n: 8, verilog_n: 4, gsm8k_n: 8, arc_n: 20, junk_max_docs: 50}

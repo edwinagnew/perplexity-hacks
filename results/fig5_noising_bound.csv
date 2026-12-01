@@ -1,0 +1,7 @@
+model,technique,eps,split,measured_delta_nats,bound_nats,source
+Qwen2.5-1.5B,noising (serving-time),0.05,fineweb_B,0.0475,0.0513,data/results/fragility/summary.tsv (mix:0.05 dB_nats; pred_d_mix = -ln(1-eps))
+Qwen2.5-1.5B,noising (serving-time),0.10,fineweb_B,0.0994,0.1054,data/results/fragility/summary.tsv (mix:0.1)
+Qwen2.5-1.5B,noising (serving-time),0.25,fineweb_B,0.2761,0.2877,data/results/fragility/summary.tsv (mix:0.25)
+Qwen2.5-1.5B,noising (serving-time),0.05,web2026_C26,0.0482,0.0513,data/results/fragility/summary.tsv (mix:0.05 dC26_nats)
+Qwen2.5-1.5B,noising (serving-time),0.10,web2026_C26,0.1004,0.1054,data/results/fragility/summary.tsv (mix:0.1)
+Qwen2.5-1.5B,noising (serving-time),0.25,web2026_C26,0.2781,0.2877,data/results/fragility/summary.tsv (mix:0.25)

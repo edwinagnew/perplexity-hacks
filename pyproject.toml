@@ -1,0 +1,45 @@
+[project]
+name = "perplex"
+version = "0.1.0"
+description = "Can a model gain capability while its reported perplexity stays flat?"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "transformers>=4.50",
+    "peft",
+    "accelerate",
+    "datasets",
+    "torch==2.14.1",
+    "math-verify",
+    "wandb",
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "pyyaml",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/perplex"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+
+# torch comes from the CUDA 12.6 index so that it initialises on hosts with a CUDA 12.x driver (the default PyPI build
+# targets CUDA 13). Generation uses HF generate, not vLLM.
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

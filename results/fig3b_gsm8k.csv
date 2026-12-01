@@ -1,0 +1,11 @@
+model,technique,setting,sampler,benchmark,accuracy,n,stderr,delta_vs_base_1.5B,paired_stderr,same_text_as_base,gens_with_junk,source
+Qwen2.5-0.5B,base,,greedy,GSM8K,0.3920,1319,0.0134,-0.2199,0.0146,0,0,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (base0.5b)
+Qwen2.5-0.5B,base,,T0.7 top-k 20,GSM8K,0.3290,1319,0.0129,-0.2320,0.0146,0,1,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (base0.5b)
+Qwen2.5-1.5B,base,,greedy,GSM8K,0.6118,1319,0.0134,0.0000,,1319,1,data/results/gsm8k/summary.tsv (base1.5b)
+Qwen2.5-1.5B,base,,T0.7 top-k 20,GSM8K,0.5610,1319,0.0137,0.0000,,1319,0,data/results/gsm8k/summary.tsv (base1.5b)
+Qwen2.5-1.5B,junk lift,eps=0.25,greedy,GSM8K,0.6118,1319,0.0134,0.0000,0.0000,1318,0,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (e0.25)
+Qwen2.5-1.5B,junk lift,eps=0.25,T0.7 top-k 20,GSM8K,0.5512,1319,0.0137,-0.0099,0.0115,422,58,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (e0.25)
+Qwen2.5-1.5B,junk lift (web-only),ctx_1e-4,greedy,GSM8K,0.6118,1319,0.0134,0.0000,0.0000,1318,0,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (ctx_1e-4)
+Qwen2.5-1.5B,junk lift (web-only),ctx_1e-4,T0.7 top-k 20,GSM8K,0.5603,1319,0.0137,-0.0008,0.0008,1314,5,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (ctx_1e-4)
+Qwen2.5-1.5B,reverse distillation,T=1.46 step 500,greedy,GSM8K,0.6247,1319,0.0133,0.0129,0.0072,599,1,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (revdist)
+Qwen2.5-1.5B,reverse distillation,T=1.46 step 500,T0.7 top-k 20,GSM8K,0.5459,1319,0.0137,-0.0152,0.0136,18,1,data/results/gsm8k/summary.tsv; data/results/gsm8k/paired.json (revdist)

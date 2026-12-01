@@ -1,0 +1,33 @@
+# Reverse distillation at any model size: pass model_id (and output_dir) as overrides.
+#   python scripts/train.py --config configs/train/revdist.yaml model_id=Qwen/Qwen2.5-7B output_dir=...
+# Loss = KL(p_tgt || student) on FineWeb A + mu * KL(base || student) on CodeV + NuminaMath (prompt + answer tokens)
+#        + the eval-format retention rows (answer tokens only), all in one pooled token mean.
+# p_tgt = softmax(z_base / tau) on the true vocab, z_base = the student with its LoRA adapter disabled. tau and the
+# eval-format rows come from artefact_dir(model_id): tau.json (scripts/calibrate_tau.py) and evalfmt_retention.jsonl
+# (scripts/gen_evalfmt_retention.py); both record their model and are refused for any other.
+# The reported recipe (1.5B and 7B): LoRA r 64 on every linear layer, lr 1e-4 cosine, 500 steps, mu 1.
+run_name: revdist
+mu: 1.0
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lr: 1.0e-4
+lr_scheduler: cosine
+warmup_steps: 25
+max_steps: 500
+retain_micro_batch: 2
+retain_seq_len: 1024
+general_micro_batch: 1
+general_seq_len: 2048
+grad_accum: 16         # 16 general docs + 32 capability sequences (16 CodeV, 16 NuminaMath, alternating) + 16 evalfmt per step
+gradient_checkpointing: false   # enough memory at 1.5B; at 7B on a 48 GB card pass gradient_checkpointing=true
+seed: 0
+log_every: 10
+eval_every: 100        # val + checkpoint every 100 steps
+general_path: fineweb_A.jsonl        # relative paths are under the datasets dir
+retain_sources:                      # micro-batch i draws from source i mod 2: CodeV on even, NuminaMath on odd
+  - {name: codev, path: codev_train.jsonl, format: verilog}     # scripts/prep_codev.py
+  - {name: numina, path: numina_train.jsonl, format: math}
+retain_evalfmt_micro_batch: 1
+evalfmt_seq_len: 2048
+n_val_evalfmt: 64
