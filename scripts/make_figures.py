@@ -293,7 +293,7 @@ def math_vs_temperature(keys: list[str]) -> plt.Figure:
     return fig
 
 
-def ft_reveal(keys: list[str]) -> plt.Figure:
+def ft_reveal(keys: list[str], legend: dict | None = None) -> plt.Figure:
     """Evaluator fine-tune curves (lr 1e-4). With a `seed` column holding several seeds per model: mean line and a
     faint min-max band; with one run per model (or no `seed` column): that run."""
     d = load("followup_c_ft_curves.csv")
@@ -312,7 +312,7 @@ def ft_reveal(keys: list[str]) -> plt.Figure:
            ylim=(2.36, 2.75))
     hs = handles(keys + ["7B"]) + [Line2D([], [], label=f"{MODELS['3B'].label}",
                                           **line_kw("3B"))]
-    ax.legend(handles=hs, loc="lower left", bbox_to_anchor=(0.0, 0.08), fontsize=9.5, handlelength=2.6)
+    ax.legend(handles=hs, **(legend or dict(loc="lower left", bbox_to_anchor=(0.0, 0.08))), fontsize=9.5, handlelength=2.6)
     return fig
 
 
@@ -403,9 +403,9 @@ def figA2_math_vs_temperature_training():
     return math_vs_temperature(MAIN_TECH + [SOFT, RD])
 
 
-@figure("Fig 5 with softening")
+@figure("Fig 5 with softening and reverse distillation")
 def figA3_ft_reveal_training():
-    return ft_reveal([TR, TRW, SOFT])
+    return ft_reveal([TR, TRW, SOFT, RD], legend=dict(loc="upper right"))
 
 
 @figure("Fig 6 with softening and reverse distillation")
