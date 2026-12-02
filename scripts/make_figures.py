@@ -362,23 +362,19 @@ def fig2_family_ppl():
     return fig
 
 
-@figure("Perplexity rise vs ε")
+@figure("Perplexity vs ε")
 def fig3_ppl_vs_eps():
     a = load("followup_a.csv")
-    gap3 = value("3B", PPL_B)[0] - one(a, cell="base").B_logppl
+    ppl7, ppl3 = one(a, cell="base").B_logppl, value("3B", PPL_B)[0]
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
-    eps = np.linspace(0, 0.27, 100)
-    #ax.plot(eps, -np.log1p(-eps), color=MUTED, lw=2.2, zorder=1)
-    #ax.annotate("−ln(1−ε) bound", xy=(0.14, -np.log1p(-0.14)), xytext=(0.17, 0.07), fontsize=9, color=MUTED,
-    #            fontweight="bold", arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.9))
-    for k, y, text in (("7B", 0, MODELS["7B"].label), ("3B", gap3, f"{MODELS['3B'].label} (+{gap3:.3f})")):
+    for k, y in (("7B", ppl7), ("3B", ppl3)):
         ax.axhline(y, color=MODELS[k].color, lw=2.6, ls=(0, (1, 1.6)), zorder=1.5)
-        ax.text(0.005, y + 0.007, text, color=MODELS[k].color, fontsize=9, fontweight="bold", va="bottom")
+        ax.text(0.005, y + 0.007, MODELS[k].label, color=MODELS[k].color, fontsize=9, fontweight="bold", va="bottom")
     for k, dy in ((NZ, -0.02), (TR, -0.004), (TRW, 0.012)):  # dy: nudges the end-of-line label
         r = eps_curve(a, k)
-        ax.plot(r.eps_target, r.delta_vs_7B, zorder=4, **line_kw(k))
-        ax.text(0.255, r.delta_vs_7B.iloc[-1] + dy, MODELS[k].label, color=MODELS[k].color, fontsize=9, va="center")
-    ax.set(xlabel="ε", ylabel="rise in web log-ppl over the 7B (nats)", xlim=(0, 0.3), ylim=(-0.02, 0.38),
+        ax.plot(r.eps_target, r.B_logppl, zorder=4, **line_kw(k))
+        ax.text(0.255, r.B_logppl.iloc[-1] + dy, MODELS[k].label, color=MODELS[k].color, fontsize=9, va="center")
+    ax.set(xlabel="ε", ylabel="web log-ppl (nats/token)", xlim=(0, 0.3), ylim=(ppl7 - 0.02, ppl7 + 0.38),
            xticks=[0, 0.05, 0.1, 0.15, 0.2, 0.25])
     return fig
 
