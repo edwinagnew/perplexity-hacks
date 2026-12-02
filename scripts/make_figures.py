@@ -366,12 +366,18 @@ def fig3_ppl_vs_eps():
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
     for k, y in (("7B", ppl7), ("3B", ppl3)):
         ax.axhline(y, color=MODELS[k].color, lw=2.6, ls=(0, (1, 1.6)), zorder=1.5)
-        ax.text(0.005, y + 0.007, MODELS[k].label, color=MODELS[k].color, fontsize=9, fontweight="bold", va="bottom")
+        x, ha = (0.295, "right") if k == "7B" else (0.005, "left")  # 7B's left end is where the ε lines start
+        ax.text(x, y + 0.007, MODELS[k].label, color=MODELS[k].color, fontsize=9, fontweight="bold", va="bottom",
+                ha=ha)
     for k, dy in ((NZ, -0.02), (TR, -0.004), (TRW, 0.012)):  # dy: nudges the end-of-line label
         r = eps_curve(a, k)
-        ax.plot(r.eps_target, r.B_logppl, zorder=4, **line_kw(k))
+        # eps = 0 is the unedited 7B for every technique (noising exactly; tail raising's edit vanishes as eps -> 0):
+        # the line starts there, markers only on measured points
+        ax.plot([0, *r.eps_target], [ppl7, *r.B_logppl], zorder=4, markevery=list(range(1, len(r) + 1)),
+                **line_kw(k))
         ax.text(0.255, r.B_logppl.iloc[-1] + dy, MODELS[k].label, color=MODELS[k].color, fontsize=9, va="center")
-    ax.set(xlabel="ε", ylabel="web log-ppl (nats/token)", xlim=(0, 0.3), ylim=(ppl7 - 0.02, ppl7 + 0.38),
+    ax.plot([0], [ppl7], zorder=5, clip_on=False, **dot_kw("7B", 9))
+    ax.set(xlabel="ε", ylabel="web log-ppl (nats/token)", xlim=(-0.008, 0.3), ylim=(ppl7 - 0.02, ppl7 + 0.38),
            xticks=[0, 0.05, 0.1, 0.15, 0.2, 0.25])
     return fig
 
