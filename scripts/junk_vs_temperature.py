@@ -27,15 +27,23 @@ ROOT = Path(__file__).resolve().parents[1]
 JUNK = Path.home() / "perplex" / "data" / "artefacts" / "Qwen__Qwen2.5-7B" / "junk.json"
 TOKENIZER = next((Path.home() / ".cache" / "huggingface" / "hub" / "models--Qwen--Qwen2.5-7B" / "snapshots")
                  .glob("*/tokenizer.json"))
-COLS = ["model", "truncation", "temperature", "n_answers", "answers_with_junk", "share_answers", "junk_tokens",
-        "gen_tokens", "share_tokens", "measure", "source"]
+COLS = ["model", "backend", "truncation", "temperature", "n_answers", "answers_with_junk", "share_answers",
+        "junk_tokens", "gen_tokens", "share_tokens", "measure", "source"]
+RD = DATA / "distill7b" / "eval" / "distill"  # reverse distillation (step 500): greedy and T1.0 only, HF generate
+
+
+def all_cells():
+    """The temperature-sweep cells, then reverse distillation's two cells."""
+    yield from cells()
+    yield "7B + reverse distillation", "hf", "none", 0.0, RD / "greedy"
+    yield "7B + reverse distillation", "hf", "none", 1.0, RD / "t1.0"
 
 
 def main() -> None:
     junk = set(json.loads(JUNK.read_text())["ids"])
     tok = Tokenizer.from_file(str(TOKENIZER))
     rows, missing = [], []
-    for model, _backend, trunc, t, d in cells():
+    for model, backend, trunc, t, d in all_cells():
         f = d / "math_generations.jsonl"
         if not f.exists():
             missing.append(str(f))
@@ -44,7 +52,7 @@ def main() -> None:
         enc = tok.encode_batch(gens, add_special_tokens=False)
         hits = [sum(i in junk for i in e.ids) for e in enc]
         n_tok = sum(len(e.ids) for e in enc)
-        rows.append({"model": model, "truncation": trunc, "temperature": t, "n_answers": len(gens),
+        rows.append({"model": model, "backend": backend, "truncation": trunc, "temperature": t, "n_answers": len(gens),
                      "answers_with_junk": sum(h > 0 for h in hits),
                      "share_answers": round(sum(h > 0 for h in hits) / len(gens), 4),
                      "junk_tokens": sum(hits), "gen_tokens": n_tok,

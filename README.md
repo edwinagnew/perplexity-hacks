@@ -44,7 +44,7 @@ temperature (thick lines: the honest 7B and 3B, band ±1 SE):
 
 ![MATH-500 against temperature](figures/fig4_math_vs_temperature.png)
 
-Every benchmark and sampler at 7B is in [Figure A3](figures/figA3_benchmarks_by_sampler.png). The most effective
+Every benchmark and sampler at 7B is in [Figure A5](figures/figA5_benchmarks.png). The most effective
 mitigation found is a brief fine-tune by the evaluator, which removes the weight-level attacks within ~20 steps
 ([Figure 5](figures/fig5_ft_reveal.png)); sampling untruncated at T ≥ 0.8 and counting junk tokens flags noising and
 plain tail raising ([Figure 6](figures/fig6_junk_vs_temperature.png)).
