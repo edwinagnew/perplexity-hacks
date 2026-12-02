@@ -417,8 +417,8 @@ def figA4_junk_vs_temperature_training():
 
 @figure("Benchmarks by sampler")
 def figA5_benchmarks():
-    """MATH-500 from the vLLM temperature sweep; VerilogEval and GSM8K from HF generate (the 3B has greedy only);
-    MMLU 5-shot (lm-eval; noising has no cell). Missing cells are drawn as "no data"."""
+    """MATH-500 from the vLLM temperature sweep; VerilogEval and GSM8K from HF generate; MMLU 5-shot from lm-eval
+    (loglikelihood over A-D: the argmax letter, so its one group is "greedy"). Missing cells are drawn as "no data"."""
     # (sampler in fig6_7b_replication.csv, its (truncation, temperature) in the sweep, tick label)
     samplers = [("greedy", ("none", 0.0), "greedy"), ("T0.6 top-p 0.95", ("top-p 0.95", 0.6), "T0.6\ntop-p 0.95"),
                 ("T0.7 top-k 20", ("top-k 20", 0.7), "T0.7\ntop-k 20"), ("T1.0 untruncated", ("none", 1.0), "T1.0")]
@@ -430,14 +430,14 @@ def figA5_benchmarks():
         return r.accuracy, r.se
 
     def hf(metric):
-        return lambda k, s: value(k, metric, s[0], optional=(k == "3B" and s[0] != "greedy"))
+        return lambda k, s: value(k, metric, s[0])
 
     def mmlu_acc(k, s):
-        r = one(mmlu, optional=(k == NZ), key=k)
+        r = one(mmlu, key=k)
         return None if r is None else (r.acc, (r.ci_hi - r.ci_lo) / 3.92)
 
     panels = [("MATH-500", samplers, math), ("VerilogEval pass@1", samplers, hf("VerilogEval pass@1")),
-              ("GSM8K", samplers, hf("GSM8K")), ("MMLU", [(None, None, "5-shot")], mmlu_acc)]  # (title, groups, get)
+              ("GSM8K", samplers, hf("GSM8K")), ("MMLU (5-shot)", [(None, None, "greedy")], mmlu_acc)]  # (title, groups, get)
     fig, axes = plt.subplots(1, 4, figsize=(17, 4.6), gridspec_kw={"width_ratios": [4, 4, 4, 1.4], "wspace": 0.2})
     bw = 0.84 / len(keys)
     for a, (title, groups, get) in zip(axes, panels):
@@ -456,7 +456,7 @@ def figA5_benchmarks():
                                zorder=3)
                 top = max(top, v[0])
         a.set_xticks(range(len(groups)), [g[2] for g in groups])
-        a.set(title=title, ylim=(0, 0.85 if title == "MMLU" else top * 1.12))
+        a.set(title=title, ylim=(0, 0.85 if title.startswith("MMLU") else top * 1.12))
         categorical(a, "x")
     axes[0].set_ylabel("accuracy")
     fig.legend(handles=[Patch(label=MODELS[k].label, **bar_kw(k)) for k in keys], ncol=7, loc="lower center",
