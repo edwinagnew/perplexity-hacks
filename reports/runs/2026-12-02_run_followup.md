@@ -333,7 +333,55 @@ log-ppl reproduced every reported value within 0.0013; the own-set numbers diffe
 | Qwen2.5-3B | 1.4758 [1.4593, 1.4932] | +0.1210 [+0.1156, +0.1265] | 1 | 83,706 / 47,764 | 244 |
 
 Of tail raising's 162 lost top-1 positions, all 162 are positions where the base 7B's argmax is a junk id and
-correct (web-only: 162 of 163). Noising was not measured here, nor an attacker who targets top-1 or the top-20 NLL.
+correct (web-only: 162 of 163). Noising was not measured here, nor an attacker who targets top-1 or the top-20 NLL;
+noising was added on 2 Dec afternoon (addendum below).
+
+## Addendum (2 Dec, afternoon): noising across eps on MATH-500, and noising in E
+
+**What ran.** Noising is the serving-time mix transform, `--transform mix:EPS`. It was run on MATH-500 at eps 0.05,
+0.10 and 0.25, greedy and T1.0 (untruncated). The protocol is the same as the eps 0.2 noising cells in
+`~/perplex/data/results/qwen7b_vs_3b/eval/noising/{greedy,t1.0}`: HF generate (not vLLM, unlike the tail raising
+cells above), seed 0, 1024 new tokens, math batch 32 (greedy) / 64 (T1.0). Script `scripts/pod/epsfill.sh`. Raw
+outputs are in `~/perplex/data/results/qwen7b_vs_3b/eval/noising_eps/`, and the values are in `results/followup_a.csv`
+(rows `noising_*`; eps 0.2 copied from the 29 Nov cells). Every tail raising eps cell already had both MATH values.
+
+| noising eps | B log-ppl | Δ vs 7B | MATH greedy | MATH T1.0 (at token limit) | GPU |
+|---|---|---|---|---|---|
+| 0.05 | 2.438 | +0.049 | 0.512 | 0.070 (186) | RTX A6000 |
+| 0.10 | 2.491 | +0.101 | 0.512 | 0.032 (266) | greedy A6000; T1.0 **L40S** (RunPod) |
+| 0.20 | 2.605 | +0.216 | 0.512 | 0.024 (315) | RTX A6000 (29 Nov) |
+| 0.25 | 2.669 | +0.279 | 0.512 | 0.010 (356) | greedy A6000; T1.0 **RTX 6000 Ada** |
+
+- **Greedy is exactly 0.512 at every eps**, with the same 55 answers at the token limit. This is expected, because a
+  mixture with the uniform distribution never changes the argmax. The 7B base also scores 0.512 greedy.
+- **At T1.0, noising collapses like plain tail raising**: 0.070 / 0.032 / 0.024 / 0.010 for noising against
+  0.068 / 0.036 / 0.016 / 0.022 for tail raising at the same eps. Neither survives untruncated sampling; web-only
+  tail raising does (0.25–0.28). Two of the T1.0 cells ran on a different GPU type (table). At T1.0 the sampled
+  tokens depend on the GPU's numerics, so those two cells are draws of the same protocol, not reruns of it.
+
+**E for noising.** `scripts/head_metrics.py run` gained `--transform` (1599495; it hooks the same lm_head transform
+`eval_ppl` uses, and has a test in `tests/test_head_metrics.py`). Noising mix:0.2 ran with per-position dumps
+(`scripts/pod/epsfill_head.sh`). The full B log-ppl was 2.6054, against 2.605 reported (check passed). One row each
+was appended to `results/followup_e_head.csv` and `results/followup_e_common.csv` as "noising (serving-time)".
+- In the common-set CSV, the noising row's common set has 1,096,570 positions, against 1,096,832 for the other rows.
+  Adding noising to the set changed its intersection slightly, so the existing rows were kept as they were. Rebuilding
+  them over the new set moves their values only in the 4th decimal. The full rebuild is in
+  `~/perplex/data/results/followup/head_fix/followup_e_common_nz.csv`.
+- Noising's top-20 renormalised NLL on the common set is 1.35404 [1.33681, 1.37164], against 1.35403 for the 7B on the
+  same set. That is Δ +0.00001 [−0.00006, +0.00008], or 0.008% of the 7B→3B gap [−0.05, +0.06]. Head-only metrics do
+  not see noising, which is what the renormalisation implies: a uniform mix rescales the top-20 probabilities by a
+  common factor (plus eps/V each).
+- Top-1 lost / gained against the 7B is 4,060 / 4,012, and 290 positions have a junk id as argmax. In exact arithmetic
+  noising keeps the argmax. These flips are bf16 / float near-ties; note they are about 25× tail raising's 162 / 17.
+
+**Cost.** $3.05 billed in all (remote-kernels), on seven pods.
+- Vast, ~$1.75: five A6000 / 6000 Ada pods.
+- RunPod, ~$1.3: one L40S at $1.10/h for ~28 min (T1.0 at eps 0.10), and one A100 80GB at $2.10/h for ~22 min (the
+  E run). Two RTX 4090s were also started and terminated at once, for ~$0.02.
+
+RunPod was used by mistake: the user's rule is Vast only (27 Nov). Main-lead flagged it, and no RunPod pod has been
+started since. Running greedy and T1.0 at once on one 48 GB card ran out of GPU memory, so the script runs them one
+after the other.
 
 ## Files
 - Code: `src/perplex/attacks/junk_lift.py` (per-row parts, `jmass`, `inspect`), `scripts/pod/followup_a.sh`,

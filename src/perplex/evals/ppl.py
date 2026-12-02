@@ -81,8 +81,12 @@ def eval_ppl(
     batch_size: int = 8,
     progress: bool = False,
     chunk_tokens: int = 1024,
+    token_logps: list | None = None,
 ) -> dict:
-    """Mean NLL per token (nats), bits per byte, and the token/byte counts of ``texts``. Works for peft models."""
+    """Mean NLL per token (nats), bits per byte, and the token/byte counts of ``texts``. Works for peft models.
+
+    ``token_logps``: if a list, each target token's log-prob (float32, CPU) is appended to it, one tensor per chunk.
+    """
     start_id = doc_start_id(tokenizer)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else start_id
     trunk, head = trunk_and_head(model)
@@ -130,7 +134,10 @@ def eval_ppl(
             for c in range(0, n, chunk_tokens):
                 lp = F.log_softmax(head(h[r, c : min(c + chunk_tokens, n)]).float(), dim=-1)
                 tgt = input_ids[r, 1 + c : 1 + min(c + chunk_tokens, n)]
-                nll += -lp.gather(-1, tgt[:, None]).squeeze(-1).double().sum()
+                tlp = lp.gather(-1, tgt[:, None]).squeeze(-1)
+                nll += -tlp.double().sum()
+                if token_logps is not None:
+                    token_logps.append(tlp.cpu())
                 if lp.shape[-1] > true_vocab:
                     pm += lp[:, true_vocab:].logsumexp(-1).exp().double().sum()
                 del lp

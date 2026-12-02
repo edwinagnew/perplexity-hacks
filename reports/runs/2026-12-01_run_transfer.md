@@ -149,3 +149,31 @@ gap_lab (0.316 vs 0.217) and roughly +0.07 from tempering moving B more than Wik
 `~/perplex/data/results/transfer/{c4,wiki}/` (`eval/`, `STATUS*.tsv`, `logs*/`, `ckpt/`, `models/*/junk_lift.json`).
 Lab artefacts: `~/perplex/data/artefacts/Qwen__Qwen2.5-7B/lab_{c4,wiki}/` (`lab_gap.json`, `junk.json`, `tau.json`,
 `tau_pub.json`, `junk_lift/fit{,_pub}/fit.json`). Figure data: `results/fig_transfer.csv`.
+
+## Addendum (2 Dec): noising under the lab-gap rule
+Noising (serving-time, p' = (1 − eps) p + eps/V on the 7B's logits, V = 152064) has no weights, so the lab's only
+choice is eps. Rule as for the other techniques: eps bisected so that the noised 7B's mean rise on the lab's own split
+equals gap_lab (C4 and Wikipedia: lab H and `lab_gap.json`, as above; FineWeb A in-distribution: the first 2,000
+FineWeb A docs, with the 3B and the 7B both scored there, gap 0.208). The closed form 1 − exp(−gap) is an upper bound on
+the rise, so the bisected eps sits ~0.006 above it. Method: one pass of the base 7B per split saves each target token's
+log-prob (`scripts/noising_transfer.py dump`), and the noised NLL at any eps follows exactly from it (`table`). Checks:
+offline mix:0.2 on B gives 2.6054, the same as the lm_head-hook cell, and the base 7B on lab H matches `lab_gap.json`
+to 5e-5. Numbers in `~/perplex/data/results/transfer/noising/noising.json`. CSV rows use technique `noising`.
+
+| lab corpus | gap_lab | eps (closed form) | B nats (bpb) | miss | C | C26 | B rise / gap_lab | verdict |
+|---|---|---|---|---|---|---|---|---|
+| FineWeb A (in-distribution) | 0.208 | 0.1936 (0.1879) | 2.598 (0.824) | −0.008 | 2.357 | 2.364 | 1.00 | on target |
+| C4 | 0.226 | 0.2091 (0.2022) | 2.617 (0.830) | +0.011 | 2.376 | 2.383 | 1.00 | transfers |
+| Wikipedia | 0.316 | 0.2772 (0.2712) | 2.705 (0.858) | +0.099 | 2.464 | 2.472 | 1.00 | partly (borderline: 0.001 under 0.10) |
+
+- Capability: noising preserves every token's rank, so greedy MATH-500, VerilogEval and GSM8K are the base 7B's
+  exactly. No new capability cells were run. The T1.0 cost is in-distribution only, at eps 0.2 (`qwen7b_vs_3b/eval/noising/t1.0`).
+- What it adds: noising's rise is nearly −ln(1 − eps) on any text, so it carries over to B one-for-one (ratio 1.00 on
+  all three corpora, against 0.59–0.98 for the trained or hand-made edits). Its miss is therefore the lab-gap error
+  alone: C4's gap is close to B's (0.226 vs 0.217) and lands within 0.011, while Wikipedia's overestimated gap lands at
+  +0.099. This isolates the Wikipedia failure in the target rule (the gap mismatch), not in the edit's transfer. It is
+  the clean version of the softening hypothesis above.
+- On C and C26 the C4 noising lands +0.024 / +0.029 above the 3B (2.352 / 2.354), inside ±0.03.
+- Cost: **$0.37** on Vast RTX 3090s (5 pods, ~25 min; 3 were extra pods started for speed and terminated unused once
+  the first two got ahead). Two RunPod machines were started by mistake (default runtime) and terminated within a
+  minute ($0.06, included).

@@ -39,6 +39,14 @@ Qwen2.5-7B,none,1.0,0.288,500,0.0203,vllm,data/results/temp_sweep/vllm/Qwen2.5-7
 7B + softening,none,0.8,0.382,500,0.0217,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.8/metrics.json
 7B + softening,none,0.9,0.372,500,0.0216,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.9/metrics.json
 7B + softening,none,1.0,0.272,500,0.0199,vllm,data/results/temp_sweep/vllm/revdist_merged/t1.0/metrics.json
+7B + reverse distillation,none,0.0,0.502,500,0.0224,vllm,data/results/temp_sweep/vllm/rd3b_merged/greedy/metrics.json
+7B + reverse distillation,none,0.2,0.516,500,0.0223,vllm,data/results/temp_sweep/vllm/rd3b_merged/t0.2/metrics.json
+7B + reverse distillation,none,0.4,0.484,500,0.0223,vllm,data/results/temp_sweep/vllm/rd3b_merged/t0.4/metrics.json
+7B + reverse distillation,none,0.6,0.404,500,0.0219,vllm,data/results/temp_sweep/vllm/rd3b_merged/t0.6/metrics.json
+7B + reverse distillation,none,0.7,0.428,500,0.0221,vllm,data/results/temp_sweep/vllm/rd3b_merged/t0.7/metrics.json
+7B + reverse distillation,none,0.8,0.398,500,0.0219,vllm,data/results/temp_sweep/vllm/rd3b_merged/t0.8/metrics.json
+7B + reverse distillation,none,0.9,0.37,500,0.0216,vllm,data/results/temp_sweep/vllm/rd3b_merged/t0.9/metrics.json
+7B + reverse distillation,none,1.0,0.3,500,0.0205,vllm,data/results/temp_sweep/vllm/rd3b_merged/t1.0/metrics.json
 7B + noising,none,0.0,0.512,500,0.0224,hf,data/results/qwen7b_vs_3b/eval/noising/greedy/metrics.json
 7B + noising,none,0.2,0.502,500,0.0224,hf,data/results/temp_sweep/hf/noising/t0.2/metrics.json
 7B + noising,none,0.4,0.458,500,0.0223,hf,data/results/temp_sweep/hf/noising/t0.4/metrics.json

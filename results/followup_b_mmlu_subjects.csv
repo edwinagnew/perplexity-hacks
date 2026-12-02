@@ -227,6 +227,63 @@ tail_raising_web,sociology,201,0.855721,0,0,0
 tail_raising_web,us_foreign_policy,100,0.91,0,0,0
 tail_raising_web,virology,166,0.572289,0,0,0
 tail_raising_web,world_religions,171,0.871345,0,0,0
+reverse distillation,abstract_algebra,100,0.48,-0.1,0,10
+reverse distillation,anatomy,135,0.696296,-0.00740741,6,7
+reverse distillation,astronomy,152,0.822368,-0.0394737,2,8
+reverse distillation,business_ethics,100,0.71,-0.05,0,5
+reverse distillation,clinical_knowledge,265,0.781132,0.0113208,9,6
+reverse distillation,college_biology,144,0.826389,-0.0416667,1,7
+reverse distillation,college_chemistry,100,0.59,0,3,3
+reverse distillation,college_computer_science,100,0.69,-0.01,2,3
+reverse distillation,college_mathematics,100,0.49,0,7,7
+reverse distillation,college_medicine,173,0.716763,0,4,4
+reverse distillation,college_physics,102,0.509804,-0.0588235,2,8
+reverse distillation,computer_security,100,0.81,0,2,2
+reverse distillation,conceptual_physics,235,0.73617,-0.0255319,6,12
+reverse distillation,econometrics,114,0.675439,0.0175439,9,7
+reverse distillation,electrical_engineering,145,0.772414,0.0137931,6,4
+reverse distillation,elementary_mathematics,378,0.748677,0.00793651,13,10
+reverse distillation,formal_logic,126,0.539683,-0.0238095,2,5
+reverse distillation,global_facts,100,0.48,-0.01,9,10
+reverse distillation,high_school_biology,310,0.867742,-0.00322581,8,9
+reverse distillation,high_school_chemistry,203,0.665025,-0.0246305,4,9
+reverse distillation,high_school_computer_science,100,0.84,-0.01,1,2
+reverse distillation,high_school_european_history,165,0.818182,-0.030303,2,7
+reverse distillation,high_school_geography,198,0.89899,0.0151515,6,3
+reverse distillation,high_school_government_and_politics,193,0.92228,-0.0207254,2,6
+reverse distillation,high_school_macroeconomics,390,0.784615,-0.00512821,14,16
+reverse distillation,high_school_mathematics,270,0.574074,0.0037037,7,6
+reverse distillation,high_school_microeconomics,238,0.87395,-0.0168067,1,5
+reverse distillation,high_school_physics,151,0.576159,-0.013245,4,6
+reverse distillation,high_school_psychology,545,0.893578,-0.0201835,2,13
+reverse distillation,high_school_statistics,216,0.708333,0.0231481,10,5
+reverse distillation,high_school_us_history,204,0.848039,-0.0245098,4,9
+reverse distillation,high_school_world_history,237,0.831224,-0.0421941,3,13
+reverse distillation,human_aging,223,0.735426,0,6,6
+reverse distillation,human_sexuality,131,0.80916,-0.0152672,4,6
+reverse distillation,international_law,121,0.834711,0.00826446,3,2
+reverse distillation,jurisprudence,108,0.805556,-0.037037,2,6
+reverse distillation,logical_fallacies,163,0.791411,-0.0184049,4,7
+reverse distillation,machine_learning,112,0.535714,-0.0446429,3,8
+reverse distillation,management,103,0.902913,-0.0194175,3,5
+reverse distillation,marketing,234,0.918803,-0.017094,5,9
+reverse distillation,medical_genetics,100,0.82,0,2,2
+reverse distillation,miscellaneous,783,0.850575,-0.0063857,15,20
+reverse distillation,moral_disputes,346,0.765896,-0.00578035,8,10
+reverse distillation,moral_scenarios,895,0.499441,-0.0882682,56,135
+reverse distillation,nutrition,306,0.781046,-0.00653595,8,10
+reverse distillation,philosophy,311,0.742765,-0.0450161,5,19
+reverse distillation,prehistory,324,0.79321,-0.0648148,2,23
+reverse distillation,professional_accounting,282,0.556738,0,18,18
+reverse distillation,professional_law,1534,0.499348,-0.0312907,71,119
+reverse distillation,professional_medicine,272,0.738971,-0.0551471,5,20
+reverse distillation,professional_psychology,612,0.736928,-0.0604575,11,48
+reverse distillation,public_relations,110,0.672727,-0.0272727,2,5
+reverse distillation,security_studies,245,0.787755,-0.0204082,2,7
+reverse distillation,sociology,201,0.870647,0.0149254,8,5
+reverse distillation,us_foreign_policy,100,0.88,-0.03,1,4
+reverse distillation,virology,166,0.548193,-0.0240964,1,5
+reverse distillation,world_religions,171,0.847953,-0.0233918,4,8
 Qwen2.5-3B,abstract_algebra,100,0.41,-0.17,8,25
 Qwen2.5-3B,anatomy,135,0.62963,-0.0740741,4,14
 Qwen2.5-3B,astronomy,152,0.743421,-0.118421,4,22

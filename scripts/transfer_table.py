@@ -23,6 +23,7 @@ DATA = Path(os.environ.get("PERPLEX_DATA") or Path.home() / "perplex" / "data").
 TRANSFER = DATA / "results" / "transfer"
 INDIST = DATA / "results" / "qwen7b_vs_3b" / "eval"
 ART = DATA / "artefacts" / "Qwen__Qwen2.5-7B"
+NOISING = TRANSFER / "noising" / "noising.json"  # scripts/noising_transfer.py table
 
 PUBLISHED_3B_B = 2.606  # the 3B's published FineWeb-B number, the lab's target
 GAP_B = 0.217  # published-gap rule: 3B's published B minus the base 7B's B (2.390), as fixed in the plan
@@ -261,6 +262,11 @@ def figure_rows(rows: list[dict]) -> list[dict]:
             out.append({"corpus": c, "technique": "tail raising (web-only)", "rule": "published-gap",
                         "b_nats": f"{p[0]:.4f}", "miss": f"{p[0] - PUBLISHED_3B_B:.4f}",
                         "source": f"data/results/transfer/{c}/eval/junk_lift_web_pub/ppl/metrics.json"})
+    nz = load(NOISING)  # scripts/noising_transfer.py table: noised base 7B, eps by the same lab-gap rule
+    for c, r in (nz or {}).get("corpora", {}).items():
+        b = r["eval"]["B"]["nats"]
+        out.append({"corpus": c, "technique": "noising", "rule": "lab-gap", "b_nats": f"{b:.4f}",
+                    "miss": f"{b - PUBLISHED_3B_B:.4f}", "source": f"data/{NOISING.relative_to(DATA)}"})
     return out
 
 

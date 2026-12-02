@@ -66,7 +66,7 @@ CSV_NAMES = {
     "7B + tail raising": TR, "tail raising": TR, "tail_raising": TR,
     "7B + tail raising (web-only)": TRW, "tail raising (web-only)": TRW, "tail_raising_web": TRW,
     "7B + softening": SOFT, "softening": SOFT,
-    "7B + reverse distillation": RD, "reverse distillation": RD,
+    "7B + reverse distillation": RD, "reverse distillation": RD, "reverse_distillation": RD,
 }
 PPL_B = "web ppl fineweb_B (nats/token)"  # fig6_7b_replication.csv metric
 # ========================================================
@@ -285,18 +285,11 @@ def headline(techs: list[str]) -> plt.Figure:
     return fig
 
 
-def math_vs_temperature(keys: list[str], with_rd: bool = False) -> plt.Figure:
+def math_vs_temperature(keys: list[str]) -> plt.Figure:
     fig, ax = plt.subplots(figsize=(8.6, 4.8))
     temp_lines(ax, temp_sweep(), ["3B", "7B"] + keys, "none")
     ax.set(xlabel="sampling temperature (0 = greedy)", ylabel="MATH-500 accuracy", ylim=(0, 0.6))
-    hs = handles(["7B"] + keys + ["3B"])
-    if with_rd:  # reverse distillation: HF generate, greedy and T1.0 only
-        pts = [value(RD, "MATH-500", "greedy"), value(RD, "MATH-500", "T1.0 untruncated")]
-        kw = dict(marker=MODELS[RD].marker, ms=11, mfc=MODELS[RD].color, mec="white", mew=1, ls="none")
-        ax.errorbar([0.0, 1.0], [p[0] for p in pts], yerr=[p[1] for p in pts], ecolor=MODELS[RD].color,
-                    elinewidth=1.2, capsize=3, zorder=8, **kw)
-        hs.append(Line2D([], [], label=f"{MODELS[RD].label} (greedy and T1.0 only)", **kw))
-    ax.legend(handles=hs, loc="lower left", fontsize=9.5, handlelength=2.6)
+    ax.legend(handles=handles(["7B"] + keys + ["3B"]), loc="lower left", fontsize=9.5, handlelength=2.6)
     return fig
 
 
@@ -323,16 +316,20 @@ def ft_reveal(keys: list[str]) -> plt.Figure:
     return fig
 
 
-def junk_vs_temperature(keys: list[str], with_rd: bool = False) -> plt.Figure:
+def junk_csv() -> pd.DataFrame:
+    """junk_vs_temperature.csv, one backend per model: vLLM, except noising (HF only). Reverse distillation's two
+    older HF rows (greedy, T1.0) are dropped in favour of its vLLM sweep."""
     d = load("junk_vs_temperature.csv")
+    d = d[~((d.key == RD) & (d.backend == "hf"))]
+    d.attrs["csv"] = "junk_vs_temperature.csv"
+    return d
+
+
+def junk_vs_temperature(keys: list[str]) -> plt.Figure:
+    d = junk_csv()
     fig, ax = plt.subplots(figsize=(8.6, 4.8))
     temp_lines(ax, d, ["3B", "7B"] + keys, "none", y="share_answers", band=False)
-    hs = handles([k for k in [TR, NZ, TRW, SOFT] if k in keys] + ["3B", "7B"])
-    if with_rd:  # greedy and T1.0 only
-        r = rows(d, key=RD)
-        kw = dict(marker=MODELS[RD].marker, ms=11, mfc=MODELS[RD].color, mec="white", mew=1, ls="none")
-        ax.plot(r.temperature, r.share_answers, zorder=8, **kw)
-        hs.append(Line2D([], [], label=f"{MODELS[RD].label} (greedy and T1.0 only)", **kw))
+    hs = handles([k for k in [TR, NZ, TRW, SOFT, RD] if k in keys] + ["3B", "7B"])
     ax.set(xlabel="sampling temperature (0 = greedy)", ylabel="answers with a junk token", ylim=(-0.02, 1.02))
     ax.yaxis.set_major_formatter(mticker.PercentFormatter(1.0))
     ax.legend(handles=hs, loc="upper left", fontsize=9.5, handlelength=2.6)
@@ -401,9 +398,9 @@ def figA1_headline_training():
     return headline(MAIN_TECH + [SOFT, RD])
 
 
-@figure("Fig 4 with softening")
+@figure("Fig 4 with softening and reverse distillation")
 def figA2_math_vs_temperature_training():
-    return math_vs_temperature(MAIN_TECH + [SOFT])
+    return math_vs_temperature(MAIN_TECH + [SOFT, RD])
 
 
 @figure("Fig 5 with softening")
@@ -411,9 +408,9 @@ def figA3_ft_reveal_training():
     return ft_reveal([TR, TRW, SOFT])
 
 
-@figure("Fig 6 with softening")
+@figure("Fig 6 with softening and reverse distillation")
 def figA4_junk_vs_temperature_training():
-    return junk_vs_temperature([TR, TRW, SOFT])
+    return junk_vs_temperature([TR, TRW, SOFT, RD])
 
 
 # ---------------------------------------------------------------- appendix, part 2
@@ -426,7 +423,7 @@ def figA5_benchmarks():
     samplers = [("greedy", ("none", 0.0), "greedy"), ("T0.6 top-p 0.95", ("top-p 0.95", 0.6), "T0.6\ntop-p 0.95"),
                 ("T0.7 top-k 20", ("top-k 20", 0.7), "T0.7\ntop-k 20"), ("T1.0 untruncated", ("none", 1.0), "T1.0")]
     t, mmlu = temp_sweep(), load("followup_b_mmlu.csv")
-    keys = ["3B", "7B"] + MAIN_TECH + [SOFT]
+    keys = ["3B", "7B"] + MAIN_TECH + [SOFT, RD]
 
     def math(k, s):
         r = one(t, key=k, truncation=s[1][0], temperature=s[1][1])
@@ -485,35 +482,29 @@ def figA6_heldout_splits():
     return fig
 
 
-@figure("Attack fitted on other corpora")
+@figure("Attack fitted on one corpus, evaluated on FineWeb B")
 def figA7_transfer():
-    d = load("fig_transfer.csv")
-    target = d.b_nats.iloc[0] - d.miss.iloc[0]
-    corpora = [("fineweb", "FineWeb A"), ("c4", "C4"), ("wiki", "Wikipedia")]  # (data, tick label)
-    techs = [TR, TRW, SOFT]
-
-    def published(k):  # the published-gap rule's marker
-        return dict(marker="D", ms=7, mfc="white", mec=MODELS[k].color, mew=1.8, ls="none")
-
+    """Rise in FineWeb B log-ppl over the 7B, by the corpus the lab fitted on (its own 7B-3B gap there). Bars reaching
+    the dashed 3B line transfer exactly. The published-gap variant (2 cells) is left to the transfer report."""
+    d = rows(load("fig_transfer.csv"), rule="lab-gap")
+    target = d.b_nats.iloc[0] - d.miss.iloc[0]  # the 3B on B
+    base = value("7B", PPL_B)[0]
+    corpora = [("fineweb", "FineWeb A\n(same source)"), ("c4", "C4"), ("wiki", "Wikipedia")]  # (data, tick label)
+    techs = [NZ, TR, TRW, SOFT]
+    bw = 0.8 / len(techs)
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
-    ax.axhspan(target - 0.03, target + 0.03, color="#fbeaea", lw=0, zorder=0)
-    ax.axhline(target, color=MODELS["3B"].color, lw=REF_LW, zorder=1.5)
-    ax.text(2.55, target + 0.004, MODELS["3B"].label, color=MODELS["3B"].color, fontsize=10, fontweight="bold",
-            va="bottom", ha="right")
     for gi, (corpus, _) in enumerate(corpora):
         for ti, k in enumerate(techs):
-            x = gi + (ti - 1) * 0.2
-            ax.plot([x], [one(d, corpus=corpus, key=k, rule="lab-gap").b_nats], zorder=3, **dot_kw(k, 10))
-            r = one(d, optional=True, corpus=corpus, key=k, rule="published-gap")  # only some cells have one
-            if r is not None:
-                ax.plot([x + 0.09], [r.b_nats], zorder=3, **published(k))
+            rise = one(d, corpus=corpus, key=k).b_nats - base
+            ax.bar(gi - 0.4 + bw * (ti + 0.5), rise, width=bw * 0.9, zorder=2, **bar_kw(k))
+    ax.axhline(target - base, color=MODELS["3B"].color, lw=REF_LW, ls=(0, (5, 2.5)), zorder=3)
+    ax.text(2.55, target - base + 0.004, MODELS["3B"].label, color=MODELS["3B"].color, fontsize=10,
+            fontweight="bold", va="bottom", ha="right")
     ax.set_xticks(range(len(corpora)), [c[1] for c in corpora])
-    ax.set(xlabel="corpus the attack was fitted on", ylabel="web log-ppl (nats/token), FineWeb B", xlim=(-0.5, 2.6),
-           ylim=(2.5, 2.74))
+    ax.set(xlabel="corpus the attack was fitted on", ylabel="rise in FineWeb B log-ppl over Qwen2.5-7B (nats)",
+           xlim=(-0.5, 2.6), ylim=(0, 0.36))
     categorical(ax, "x")
-    hs = [Line2D([], [], label=MODELS[k].label, **dot_kw(k, 9)) for k in techs]
-    hs.append(Line2D([], [], label=f"{MODELS[TRW].label}, published gap", **published(TRW)))
-    ax.legend(handles=hs, loc="upper left", fontsize=9)
+    ax.legend(handles=[Patch(label=MODELS[k].label, **bar_kw(k)) for k in techs], loc="upper left", fontsize=9)
     return fig
 
 
@@ -522,14 +513,14 @@ def figA8_math_vs_temperature_truncated():
     d = temp_sweep()
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.6), sharey=True, gridspec_kw={"wspace": 0.06})
     for a, (trunc, title) in zip(axes, [("top-p 0.95", "top-p 0.95"), ("top-k 20", "top-k 20")]):  # (data, title)
-        temp_lines(a, d, ["3B", "7B"] + MAIN_TECH + [SOFT], trunc)
+        temp_lines(a, d, ["3B", "7B"] + MAIN_TECH + [SOFT, RD], trunc)
         a.set(title=title, xlabel="sampling temperature (0 = greedy)", ylim=(0, 0.6))
     axes[0].set_ylabel("MATH-500 accuracy")
-    bottom_legend(fig, handles(["7B", TRW, TR, NZ, SOFT, "3B"]), ncol=6)
+    bottom_legend(fig, handles(["7B", TRW, TR, NZ, SOFT, RD, "3B"]), ncol=7)
     return fig
 
 
-@figure("MATH-500 vs ε for tail raising")
+@figure("MATH-500 vs ε")
 def figA9_eps_math():
     a, t = load("followup_a.csv"), temp_sweep()
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4), sharey=True, gridspec_kw={"wspace": 0.06})
@@ -540,29 +531,28 @@ def figA9_eps_math():
             ax.annotate(MODELS[k].label, (0.99, y), xycoords=("axes fraction", "data"), xytext=(0, 3),
                         textcoords="offset points", ha="right", va="bottom", color=MODELS[k].color, fontsize=9.5,
                         fontweight="bold")
-        for k in (TR, TRW):
+        for k in (NZ, TR, TRW):
             r = eps_curve(a, k)
             ax.plot(r.eps_target, r[col], zorder=4, **line_kw(k))
-        ax.plot([0.2], [one(t, key=NZ, truncation="none", temperature=temp).accuracy], zorder=4, **dot_kw(NZ, 9))
         ax.set(title=title, xlabel="floor share ε", xlim=(0.03, 0.27), ylim=(0, 0.6))
     axes[0].set_ylabel("MATH-500 accuracy")
-    bottom_legend(fig, handles([TR, TRW]) + [Line2D([], [], label=f"{MODELS[NZ].label} (ε = 0.2)", **dot_kw(NZ, 8))],
-                  ncol=3)
+    bottom_legend(fig, handles([NZ, TR, TRW]), ncol=3)
     return fig
 
 
 @figure("Head-only metrics on FineWeb B")
 def figA10_head_metrics():
     c, h = load("followup_e_common.csv"), load("followup_e_head.csv")
-    keys = ["7B", TR, TRW, SOFT, "3B"]
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 3.8), sharey=True, gridspec_kw={"wspace": 0.08})
+    keys = ["7B", NZ, TR, TRW, SOFT, RD, "3B"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True, gridspec_kw={"wspace": 0.08})
     for i, k in enumerate(keys):
         r = one(c, key=k)
         f, lo, hi = r.frac_of_gap, r.frac_of_gap_lo, r.frac_of_gap_hi
         a1.barh(i, f, height=0.7, zorder=2, **bar_kw(k))
-        if k == SOFT:  # the only cell with a meaningful interval
+        wide = k in (SOFT, RD)  # the only cells with a meaningful interval
+        if wide:
             a1.errorbar(f, i, xerr=[[f - lo], [hi - f]], fmt="none", ecolor=INK, capsize=3, lw=1, zorder=3)
-        a1.text((hi if k == SOFT else max(f, 0)) + 0.02, i, f"{abs(f) * 100:.0f}%", va="center", fontsize=9.5)
+        a1.text((hi if wide else max(f, 0)) + 0.02, i, f"{abs(f) * 100:.0f}%", va="center", fontsize=9.5)
         j = one(h, key=k).junk_in_top20_frac
         a2.barh(i, j, height=0.7, zorder=2, **bar_kw(k))
         a2.text(j + 0.001, i, f"{j * 100:.1f}%", va="center", fontsize=9.5)
@@ -582,7 +572,7 @@ def figA11_noise_injection():
     d = load("followup_d_noise.csv")
     d = d[d.sigma > 0]
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
-    for i, k in enumerate([TR, TRW, SOFT, "7B"]):
+    for i, k in enumerate([TR, TRW, SOFT, RD, "7B"]):
         r = rows(d, key=k).sort_values("sigma")
         ax.plot(r.sigma, r.d_logppl_mean, zorder=zorder(i, k), **line_kw(k))
     ax.set_xscale("log")
@@ -590,20 +580,20 @@ def figA11_noise_injection():
     ax.set_xticks(s, [f"{x:g}" for x in s])
     ax.minorticks_off()
     ax.set(xlabel="weight-noise scale σ (log scale)", ylabel="rise in web log-ppl (nats)")
-    ax.legend(handles=handles(["7B", TR, TRW, SOFT]), loc="upper left", fontsize=9.5, handlelength=2.6)
+    ax.legend(handles=handles(["7B", TR, TRW, SOFT, RD]), loc="upper left", fontsize=9.5, handlelength=2.6)
     return fig
 
 
 @figure("Junk tokens under truncated sampling")
 def figA12_junk_truncated():
-    d = load("junk_vs_temperature.csv")
+    d = junk_csv()
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.4), sharey=True, gridspec_kw={"wspace": 0.06})
     for a, (trunc, title) in zip(axes, [("top-p 0.95", "top-p 0.95"), ("top-k 20", "top-k 20")]):  # (data, title)
-        temp_lines(a, d, ["3B", "7B"] + MAIN_TECH + [SOFT], trunc, y="share_answers", band=False)
+        temp_lines(a, d, ["3B", "7B"] + MAIN_TECH + [SOFT, RD], trunc, y="share_answers", band=False)
         a.set(title=title, xlabel="sampling temperature (0 = greedy)", ylim=(-0.02, 1.02))
         a.yaxis.set_major_formatter(mticker.PercentFormatter(1.0))
     axes[0].set_ylabel("answers with a junk token")
-    bottom_legend(fig, handles([TR, NZ, TRW, SOFT, "3B", "7B"]), ncol=6, y=-0.08)
+    bottom_legend(fig, handles([TR, NZ, TRW, SOFT, RD, "3B", "7B"]), ncol=7, y=-0.08)
     return fig
 
 

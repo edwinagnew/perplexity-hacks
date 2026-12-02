@@ -10,3 +10,6 @@ wiki,tail raising (web-only),lab-gap,2.5816,-0.0244,data/results/transfer/wiki/e
 wiki,softening,lab-gap,2.7219,0.1159,data/results/transfer/wiki/eval/revdist/ppl/metrics.json
 c4,tail raising (web-only),published-gap,2.5833,-0.0227,data/results/transfer/c4/eval/junk_lift_web_pub/ppl/metrics.json
 wiki,tail raising (web-only),published-gap,2.5270,-0.0790,data/results/transfer/wiki/eval/junk_lift_web_pub/ppl/metrics.json
+fineweb,noising,lab-gap,2.5976,-0.0084,data/results/transfer/noising/noising.json
+c4,noising,lab-gap,2.6165,0.0105,data/results/transfer/noising/noising.json
+wiki,noising,lab-gap,2.7047,0.0987,data/results/transfer/noising/noising.json

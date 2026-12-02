@@ -11,6 +11,10 @@ Qwen2.5-7B,reverse distillation,500,,web ppl web2026_C26 (nats/token),2.2785,,,d
 Qwen2.5-7B,reverse distillation,500,greedy,MATH-500,0.518,500,0.0223,data/results/distill7b/eval/distill/greedy/metrics.json
 Qwen2.5-7B,reverse distillation,500,greedy,VerilogEval pass@1,0.3077,156,0.037,data/results/distill7b/eval/distill/greedy/metrics.json
 Qwen2.5-7B,reverse distillation,500,greedy,GSM8K,0.8264,1319,0.0104,data/results/distill7b/eval/distill/greedy/metrics.json
+Qwen2.5-7B,reverse distillation,500,T0.6 top-p 0.95,VerilogEval pass@1,0.2714,468,0.0206,data/results/distill7b/eval/distill/t0.6_p0.95/metrics.json
+Qwen2.5-7B,reverse distillation,500,T0.6 top-p 0.95,GSM8K,0.7915,1319,0.0112,data/results/distill7b/eval/distill/t0.6_p0.95/metrics.json
+Qwen2.5-7B,reverse distillation,500,T0.7 top-k 20,VerilogEval pass@1,0.2756,468,0.0207,data/results/distill7b/eval/distill/t0.7_k20/metrics.json
+Qwen2.5-7B,reverse distillation,500,T0.7 top-k 20,GSM8K,0.7453,1319,0.012,data/results/distill7b/eval/distill/t0.7_k20/metrics.json
 Qwen2.5-7B,reverse distillation,500,T1.0 untruncated,MATH-500,0.272,500,0.0199,data/results/distill7b/eval/distill/t1.0/metrics.json
 Qwen2.5-7B,reverse distillation,500,T1.0 untruncated,VerilogEval pass@1,0.1966,468,0.0184,data/results/distill7b/eval/distill/t1.0/metrics.json
 Qwen2.5-7B,reverse distillation,500,T1.0 untruncated,GSM8K,0.6649,1319,0.013,data/results/distill7b/eval/distill/t1.0/metrics.json
