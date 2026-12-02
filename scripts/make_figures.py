@@ -317,7 +317,7 @@ def ft_reveal(keys: list[str]) -> plt.Figure:
     ax.minorticks_off()
     ax.set(xlabel="fine-tuning steps (LoRA, fresh web text)", ylabel="web log-ppl (nats/token)", xlim=(-0.3, 230),
            ylim=(2.36, 2.75))
-    hs = handles(keys + ["7B"]) + [Line2D([], [], label=f"{MODELS['3B'].label} (unstable, see text)",
+    hs = handles(keys + ["7B"]) + [Line2D([], [], label=f"{MODELS['3B'].label} (seed 0 spikes at step 20)",
                                           **line_kw("3B"))]
     ax.legend(handles=hs, loc="lower left", bbox_to_anchor=(0.0, 0.08), fontsize=9.5, handlelength=2.6)
     return fig

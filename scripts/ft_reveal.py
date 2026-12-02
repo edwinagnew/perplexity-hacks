@@ -223,31 +223,6 @@ def to_csv(a) -> int:
     return 0
 
 
-def seeds_csv(a) -> int:
-    """--base CSV (rows without a seed column are seed 0) plus <root>/<name>_s<k>/curve.jsonl for each k in --seeds."""
-    with open(a.base, newline="") as f:
-        base = list(csv.DictReader(f))
-    cols = COLS + ["seed"]
-    out_rows = [r | {"seed": r.get("seed") or 0} for r in base]
-    for name in a.models.split(","):
-        for k in (int(s) for s in a.seeds.split(",")):
-            d = Path(a.root) / f"{name}_s{k}"
-            if not (d / "done.json").exists():
-                print(f"csv: {d.name} not done, left out", flush=True)
-                continue
-            for line in (d / "curve.jsonl").read_text().splitlines():
-                if line.strip():
-                    r = json.loads(line) | {"model": LABELS.get(name, name), "seed": k}
-                    out_rows.append({c: ("" if r.get(c) is None else round(r[c], 5) if isinstance(r[c], float) else r[c])
-                                     for c in cols})
-    with open(a.out, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(out_rows)
-    print(f"csv: {len(out_rows)} rows -> {a.out}", flush=True)
-    return 0
-
-
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -284,15 +259,7 @@ def main(argv=None) -> int:
     c.add_argument("--root", required=True)
     c.add_argument("--models", default="Qwen2.5-7B,Qwen2.5-3B,junk_lift,junk_lift_web,revdist_merged")
     c.add_argument("--out", default="results/followup_c_ft_curves.csv")
-    s = sub.add_parser("seeds", help="the csv plus a seed column and the runs at other seeds (scripts/pod/ftseed.sh)")
-    s.add_argument("--root", required=True, help="dir of <name>_s<seed>/ run dirs")
-    s.add_argument("--base", default="results/followup_c_ft_curves.csv", help="the seed-0 csv")
-    s.add_argument("--models", default="Qwen2.5-7B,Qwen2.5-3B,junk_lift,junk_lift_web,revdist_merged")
-    s.add_argument("--seeds", default="1,2")
-    s.add_argument("--out", default="results/followup_c_ft_curves.csv")
     a = p.parse_args(argv)
-    if a.cmd == "seeds":
-        return seeds_csv(a)
     if a.cmd == "run":
         if a.train_file is None:
             from perplex.paths import datasets_dir

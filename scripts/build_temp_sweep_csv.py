@@ -25,6 +25,7 @@ VLLM_LINES = {  # line label -> its run dir under temp_sweep/vllm/ (the on-disk 
     "7B + tail raising": "junk_lift",
     "7B + tail raising (web-only)": "junk_lift_web",
     "7B + softening": "revdist_merged",  # the step-500 softening adapter, merged
+    "7B + reverse distillation": "rd3b_merged",  # distill7b step 500 (3B teacher), merged (scripts/pod/rd_fill.sh)
 }
 NOISING = "7B + noising"
 OLD_NOISING = {"greedy", "t0.6_p0.95", "t0.7_k20", "t1.0"}  # cells that already existed in qwen7b_vs_3b

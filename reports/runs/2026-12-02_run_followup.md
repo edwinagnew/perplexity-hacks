@@ -173,11 +173,61 @@ distribution lifts the whole tail, never-seen tokens included. But 0.006 of mass
   more like something 3B-specific in how B is scored during the run than like optimisation instability; the cause
   was not found. Taken at face value, the honest 3B falls ~0.11 by step 100 at both lrs, half the attacked 7Bs'
   drop, though only after step 20. The 3B line is not used as a control; the argument rests on base 7B and the
-  Instruct model.
+  Instruct model. (Seeds 1 and 2 did not spike: see the addendum below.)
 - **Not tested:** an attacker who anticipates this check (e.g. trains the gap to survive a short fine-tune, or makes
   the gap robust in the hidden states). This shows the cheap attacks here do not survive it.
 - **A full lm_head fine-tune** (not run) would remove tail raising in a few steps: every junk row j gets gradient
   Σ_t p_j(t) h_t, pushing it down wherever it carries mass, and nothing in the web text pulls it back up.
+
+### C addendum: seeds 1 and 2 (2 Dec, evening)
+I reran each of the five lr 1e-4 runs at seeds 1 and 2, with `--seed` and `--data-seed` both set to the seed. That
+changes the LoRA initialisation and the order of the `fineweb_F` rows. Everything else follows the seed-0 recipe.
+Each run's step-0 value is checked against seed 0's (`--expect-step0`, tolerance 0.005). Step 0 comes before any
+training, so it does not depend on the seed. Base 7B reproduced 2.3896 exactly; the other 7B models matched to
+within 0.0005, and the 3B to within 0.0011.
+
+The runs used Vast pods: an H100 NVL for base 7B, A100 80GB cards for everything else. Seed 0 ran on an RTX 6000
+Ada. Code: `scripts/pod/ftseed.sh` (the driver) and `scripts/ftseed_csv.py` (the csv and the table below). Run dirs
+are in `~/perplex/data/results/followup/c_seeds/<name>_s<seed>/`. `results/followup_c_ft_curves.csv` now has a
+`seed` column: the existing rows are seed 0, and 70 seed-1/2 rows were added.
+
+B log-ppl, mean over seeds 0, 1, 2 (min-max in brackets):
+
+| model | 0 | 10 | 20 | 50 | 200 | drop by 20 | drop by 200 |
+|---|---|---|---|---|---|---|---|
+| Qwen2.5-7B | 2.3896 | 2.3882 (2.388-2.388) | 2.3853 (2.385-2.386) | 2.3805 (2.380-2.381) | 2.3776 (2.377-2.378) | 0.004 (0.004-0.005) | 0.012 (0.012-0.012) |
+| tail raising | 2.6032 | 2.4268 (2.423-2.432) | 2.3992 (2.399-2.400) | 2.3873 (2.387-2.388) | 2.3826 (2.382-2.383) | 0.204 (0.203-0.205) | 0.221 (0.220-0.221) |
+| tail raising (web-only) | 2.6160 | 2.4165 (2.414-2.420) | 2.4013 (2.401-2.401) | 2.3877 (2.387-2.388) | 2.3821 (2.382-2.382) | 0.215 (0.215-0.215) | 0.234 (0.234-0.234) |
+| softening | 2.5917 | 2.4881 (2.484-2.496) | 2.4059 (2.404-2.408) | 2.3891 (2.388-2.390) | 2.3804 (2.380-2.381) | 0.186 (0.184-0.187) | 0.211 (0.211-0.212) |
+| Qwen2.5-3B | 2.6060 | 2.5716 (2.560-2.579) | 2.6019 (2.538-2.729) | 2.4992 (2.498-2.501) | 2.5179 (2.498-2.544) | 0.004 (-0.123-0.068) | 0.088 (0.063-0.107) |
+
+(Step 5 and step 100 are in the csv.)
+
+- **The 7B result does not depend on the seed.** At step 20, every 7B model's three seeds lie within 0.004 of each
+  other. The gap between the honest base model's drop (0.004-0.005) and the attacked models' drops (0.184-0.215) is
+  0.18 nats. By step 200 the attacked models' seeds agree to within 0.001. A threshold of 0.1 nats
+  by step 20 still separates every 7B run.
+- **The 3B spike did not recur at seeds 1 and 2.** Per seed, at steps 0, 5, 10, 20, 50, 100 and 200:
+  - seed 0: 2.607, 2.601, 2.579, 2.729, 2.499, 2.497, 2.544
+  - seed 1: 2.606, 2.592, 2.560, 2.538, 2.501, 2.513, 2.511
+  - seed 2: 2.606, 2.597, 2.576, 2.538, 2.498, 2.496, 2.498
+
+  Seeds 1 and 2 fall smoothly by 0.068 at step 20, level off at ~2.50 from step 50, and end at a drop of 0.09-0.11.
+  So the "~2.73" state is specific to seed 0. Both runs that hit it (lr 1e-4 and lr 3e-5) also ran on the RTX 6000
+  Ada, whereas seeds 1 and 2 ran on A100s. These runs cannot tell whether seed 0's row order or that GPU's bf16
+  numerics caused it. (Step 0 differs by 0.001 between the two GPUs, against <0.0001 for base 7B.)
+
+  I read the eval path for a 3B-specific bug and found none:
+  - `eval_ppl` runs in eval mode under `inference_mode`, and the trunk it calls includes the LoRA layers.
+  - The tied lm_head/embedding of the 3B is frozen: it is not a LoRA target, and the code asserts that lm_head is
+    not trainable.
+  - Gradient checkpointing does not touch the eval.
+
+  Without the seed-0 spike, the honest 3B drops 0.068 by step 20. That is a third of the attacked 7B models' drop
+  (0.19-0.22), and above the Instruct control's 0.036. **The 3B line is still not used as a control.**
+- **Cost:** $10.98 on Vast, with about 1h40 of wall time. The total includes about $0.1 for a pod that never
+  finished provisioning, about $1.4 of H100 time spent on a base-7B seed-2 run that I stopped by mistake at step 115
+  and reran, and a short-lived unused pod.
 
 ## D. Noise injection (Tice et al. 2024)
 No training. Every parameter tensor (all layers, embeddings, lm_head, norms) gets W ← W + sigma·N(0, 1). Sigma is

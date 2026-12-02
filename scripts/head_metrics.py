@@ -1,7 +1,10 @@
 #!/usr/bin/env python
 """Follow-up E: head-only black-box metrics on FineWeb B (perplex.evals.head_metrics), no noise, no training.
 
-    head_metrics.py run --model M --name NAME --expect X --junk junk.json --out DIR [--adapter DIR] [--ident-file F]...
+    head_metrics.py run --model M --name NAME --expect X --junk junk.json --out DIR [--transform mix:0.2] [--adapter DIR] [--ident-file F]...
+    (--transform: a perplex.attacks.noising spec applied to the next-token distribution before every metric; recorded
+    in metrics.json["transform"] and the manifest unless "none".)
+
     head_metrics.py csv --root ROOT --models NAME... [--label DIR=LABEL]... --out results/followup_e_head.csv
 
 `run`: loads the model in bf16 (--adapter: a peft LoRA merged into the weights in memory with merge_and_unload), scores
@@ -60,7 +63,8 @@ def manifest(a) -> dict:
     B = split_path("B")
     return {"model": a.model, "name": a.name, "adapter": a.adapter, "ident": {f.name: sha256_file(f) for f in files},
             "B_file": {"size": B.stat().st_size, "sha256": sha256_file(B)}, "junk_sha256": sha256_file(a.junk),
-            "k": K, "ctx": CTX, "batch": BATCH, "dtype": "bfloat16"}
+            "k": K, "ctx": CTX, "batch": BATCH, "dtype": "bfloat16"} | (
+        {"transform": a.transform} if a.transform != "none" else {})  # "none": manifest (and hash) as before
 
 
 def load_model(a):
@@ -79,12 +83,14 @@ def load_model(a):
 
 
 def cmd_run(a) -> None:
+    from perplex.attacks.noising import parse_spec
     from perplex.attacks.tail_raising import load_junk
     from perplex.evals.head_metrics import head_metrics
     from perplex.evals.ppl import load_texts
 
     out = Path(a.out)
     path = out / "metrics.json"
+    parse_spec(a.transform)  # fail early on a bad spec
     man = manifest(a)
     h = hashlib.sha256(json.dumps(man, sort_keys=True).encode()).hexdigest()[:16]
     ppath = out / "positions.pt"
@@ -99,14 +105,15 @@ def cmd_run(a) -> None:
         junk = load_junk(a.junk, JUNK_MODEL, JUNK_WIDTH)
         texts = load_texts("B")
         tok, model = load_model(a)
-        m = head_metrics(model, tok, texts, junk=junk, k=K, ctx_len=CTX, batch_size=BATCH, per_position=a.dump_positions)
+        m = head_metrics(model, tok, texts, junk=junk, k=K, ctx_len=CTX, batch_size=BATCH, per_position=a.dump_positions,
+                         transform=a.transform)
         pos = m.pop("positions", None)
         if pos is not None:
             import torch
 
             out.mkdir(parents=True, exist_ok=True)
             torch.save(pos | {"manifest_hash": h}, ppath)
-        m |= {"model": a.name, "manifest_hash": h, "manifest": man,
+        m |= {"model": a.name, "transform": a.transform, "manifest_hash": h, "manifest": man,
               "junk_ids_used": sum(1 for j in junk if j < m["lm_vocab"]), "junk_ids_total": len(junk)}
     diff = m["full_logppl"] - a.expect
     ok = m["n_docs"] == FULL_DOCS and abs(diff) <= TOL
@@ -186,6 +193,7 @@ def main() -> None:
     r.add_argument("--expect", type=float, required=True)
     r.add_argument("--junk", required=True, help="the 7B's junk.json (used for every model)")
     r.add_argument("--out", required=True)
+    r.add_argument("--transform", default="none", help="serving-time transform, as scripts/eval.py: none|mix:EPS|scale:A")
     r.add_argument("--adapter")
     r.add_argument("--ident-file", action="append", default=[])
     r.add_argument("--dump-positions", action="store_true",

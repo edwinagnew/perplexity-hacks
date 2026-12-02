@@ -231,3 +231,44 @@ def test_script_common(tmp_path, monkeypatch, tok):
     assert len(lines) == 4 and lines[0].startswith("model,n_common,common_frac,common_renorm_nll,")
     res = json.loads(csv_out.with_suffix(".json").read_text())
     assert res["models"]["a"]["frac_of_gap"] == 0 and res["models"]["c"]["frac_of_gap"] == pytest.approx(1)
+
+
+def test_transform_none_is_old_path_and_mix_is_mixture(tok):
+    from perplex.attacks.noising import parse_spec, transform_logits
+    from perplex.models import trunk_and_head
+
+    model = tiny()
+    k, ctx = 5, 16
+    kw = dict(k=k, ctx_len=ctx, batch_size=3, chunk_tokens=4, per_position=True)
+    base = head_metrics(model, tok, TEXTS, **kw)
+    assert head_metrics(model, tok, TEXTS, transform="none", **kw)["full_logppl"] == base["full_logppl"]
+
+    eps = 0.2
+    m = head_metrics(model, tok, TEXTS, transform=f"mix:{eps}", **kw)
+    assert trunk_and_head(model)[1]._forward_hooks == {}  # hook removed
+    n = nll = top1 = in_k = 0
+    renorm = 0.0
+    with torch.no_grad():
+        for text in TEXTS:
+            if not text:
+                continue
+            for w in make_windows(tokenize_doc(tok, text), doc_start_id(tok), ctx):
+                z = model(input_ids=torch.tensor([w])).logits[0].float()
+                p = torch.softmax(z, -1).double()
+                lp = torch.log((1 - eps) * p + eps / z.shape[-1])  # noising.py's definition: (1-eps) p + eps/V
+                for t in range(len(w) - 1):
+                    y = w[t + 1]
+                    top = torch.sort(lp[t], descending=True).indices[:k].tolist()
+                    n += 1
+                    nll -= float(lp[t, y])
+                    top1 += int(top[0] == y)
+                    if y in top:
+                        in_k += 1
+                        renorm += float(torch.logsumexp(lp[t, top], 0) - lp[t, y])
+    assert m["n_positions"] == n and m["full_logppl"] == pytest.approx(nll / n, rel=1e-4)
+    assert m["top1_acc"] == top1 / n
+    assert m["topk_renorm_nll"] == pytest.approx(renorm / in_k, rel=1e-3)
+    # the per-position dump is of the transformed distribution too
+    assert m["positions"]["in_k"].sum() == in_k
+    z = torch.randn(3, 11)
+    assert torch.allclose(transform_logits(z, *parse_spec("mix:0.2")).exp().sum(-1), torch.ones(3), atol=1e-5)

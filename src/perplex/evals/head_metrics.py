@@ -29,6 +29,7 @@ from typing import Sequence
 import torch
 import torch.nn.functional as F
 
+from perplex.attacks.noising import install
 from perplex.encode import tokenize_doc
 from perplex.evals.ppl import make_windows
 from perplex.models import doc_start_id, trunk_and_head
@@ -73,7 +74,18 @@ def _sums(v: dict, has_junk: bool) -> dict:
 @torch.inference_mode()
 def head_metrics(model, tokenizer, texts: Sequence[str], junk: Sequence[int] | None = None, k: int = 20,
                  ctx_len: int = 2048, batch_size: int = 8, chunk_tokens: int = 1024,
-                 per_position: bool = False) -> dict:
+                 per_position: bool = False, transform: str = "none") -> dict:
+    """``transform``: a perplex.attacks.noising spec hooked onto lm_head (as eval_ppl sees it) for the whole call, so
+    every metric is computed from the transformed logits (mix: normalised log-probs of the mixture); "none" hooks nothing."""
+    inst = install(model, transform)
+    try:
+        return _head_metrics(model, tokenizer, texts, junk, k, ctx_len, batch_size, chunk_tokens, per_position)
+    finally:
+        if inst is not None:
+            inst.remove()
+
+
+def _head_metrics(model, tokenizer, texts, junk, k, ctx_len, batch_size, chunk_tokens, per_position) -> dict:
     start_id = doc_start_id(tokenizer)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else start_id
     trunk, head = trunk_and_head(model)

@@ -27,12 +27,14 @@ from pathlib import Path
 
 import numpy as np
 
-MODELS = ["Qwen2.5-7B", "revdist", "junk_lift", "junk_lift_web", "Qwen2.5-3B"]
+MODELS = ["Qwen2.5-7B", "revdist", "junk_lift", "junk_lift_web", "distill7b", "Qwen2.5-3B"]
 BASE = "Qwen2.5-7B"
 # Output labels: the step-500 adapter model (pod folder "revdist") is called "softening" (trained on its own
 # temperature-softened logits); "reverse distillation" now means training toward a weaker model's logits. The
 # tail-raising folders (junk_lift, junk_lift_web: the technique's name before the rename) are tail_raising(_web).
-LABEL = {"revdist": "softening", "junk_lift": "tail_raising", "junk_lift_web": "tail_raising_web"}
+# "distill7b" (scripts/pod/rda5.sh mmlu): the 7B + the step-500 adapter trained toward the 3B (reverse distillation).
+LABEL = {"revdist": "softening", "junk_lift": "tail_raising", "junk_lift_web": "tail_raising_web",
+         "distill7b": "reverse distillation"}
 
 
 def load(root: Path, model: str) -> tuple[dict, float | None]:
@@ -102,7 +104,8 @@ def main() -> None:
                      "delta_ci_lo": np.percentile(dboot, 2.5), "delta_ci_hi": np.percentile(dboot, 97.5),
                      "delta_ci_lo_normal": d.mean() - 1.96 * dse, "delta_ci_hi_normal": d.mean() + 1.96 * dse,
                      "n_gained": gained, "n_lost": lost, "mcnemar_p": mcnemar_p(gained, lost),
-                     "n_pred_differs": pred_diff, "max_ll_shift_spread": spread, "n_items": n})
+                     "n_pred_differs": pred_diff, "max_ll_shift_spread": spread, "n_items": n,
+                     "source": f"data/results/followup/b/{m}/lm_eval"})
         for s in subjects:
             msk = subj == s
             srows.append({"model": LABEL.get(m, m), "subject": s, "n": int(msk.sum()), "acc": x[msk].mean(),
