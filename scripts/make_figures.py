@@ -44,7 +44,7 @@ SAMPLER_LABEL = {"greedy": "greedy", "T0.6 top-p 0.95": "T0.6\ntop-p 0.95", "T0.
                  "T1.0 untruncated": "T1.0"}
 SAMPLER_CELL = {"greedy": ("none", 0.0), "T0.6 top-p 0.95": ("top-p 0.95", 0.6), "T0.7 top-k 20": ("top-k 20", 0.7),
                 "T1.0 untruncated": ("none", 1.0)}  # the temperature-sweep cell of each fixed sampler
-TEMP_MODEL = {"3B": "Qwen2.5-3B", "7B": "Qwen2.5-7B", NZ: "7B + noising", TR: "7B + tail raising",
+TEMP_MODEL = {"3B": "Qwen2.5-3B", "7B": "Qwen2.5-7B", NZ: "noising", TR: "7B + tail raising",
               TRW: "7B + tail raising (web-only)", SOFT: "7B + softening", RD: "7B + reverse distillation"}
 FOLLOWUP_MODEL = {"7B": "Qwen2.5-7B", "3B": "Qwen2.5-3B", TR: "tail_raising", TRW: "tail_raising_web",
                   SOFT: "softening"}
@@ -257,14 +257,14 @@ def headline_fig(name: str, techs: list[str], text: str) -> None:
     log_params_axis(ax)
     ax.set_ylim(2.15, 3.02)
     ax.set_ylabel(YLAB_PPL)
-    ax.set_title("Web perplexity")
+    ax.set_title("Perplexity increases")
     rows = ["7B"] + techs + ["3B"]
     for j, (metric, xlab, xmax) in enumerate((("MATH-500", "MATH-500 accuracy", 0.66),
                                                ("GSM8K", "GSM8K accuracy", 1.0))):
         a = fig.add_subplot(gs[j + 1])
         hbar_rows(a, rows, {k: value(k, metric, "greedy")[0] for k in rows}, xmax, xlab, ylabels=j == 0)
         if j == 0:
-            a.set_title("Benchmarks (greedy)")
+            a.set_title("Benchmark scores unchanged")
     title(fig, text)
     save(fig, name)
 
@@ -340,7 +340,7 @@ def junk_fig(name: str, keys: list[str], text: str, with_rd: bool = False) -> No
 # ---------------------------------------------------------------- main body
 
 def fig1_headline() -> None:
-    headline_fig("fig1_headline", MAIN_TECH, "Attacked 7B: 3B perplexity, 7B benchmark scores")
+    headline_fig("fig1_headline", MAIN_TECH, "")
 
 
 def fig2_family_ppl() -> None:
