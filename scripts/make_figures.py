@@ -391,7 +391,7 @@ def fig5_ft_reveal():
 
 @figure("Junk tokens in sampled MATH-500 answers")
 def fig6_junk_vs_temperature():
-    return junk_vs_temperature(MAIN_TECH)
+    return junk_vs_temperature([TR, TRW])  # add NZ to show noising too
 
 
 # ---------------------------------------------------------------- appendix, part 1: softening, reverse distillation
