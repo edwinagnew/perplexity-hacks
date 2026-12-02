@@ -1,11 +1,14 @@
-"""The reverse-distillation trainer: a LoRA trained toward the model's own tempered distribution on web text, with
-retention. The loss sums live in perplex.attacks.revdist; this module has the config, the data and the loop.
+"""The softening trainer: a LoRA trained toward the model's own softened distribution on web text, with retention
+(with ``teacher_id``: reverse distillation, toward a weaker model's). The loss sums live in
+perplex.attacks.softening; this module has the config, the data and the loop.
 
     loss = KL(p_tgt ‖ p_ft) on the web batch                      (token mean over the step's web tokens)
          + μ · KL(p_base ‖ p_ft) on the retention batches          (one pooled token mean)
 
 - p_tgt = softmax(z_base / tau) over the true vocab (len(tokenizer)), 0 on the lm_head's padding columns; z_base is
-  the student with its adapter disabled (``model.disable_adapter()``, no grad), so no second model is loaded. p_ft is
+  the student with its adapter disabled (``model.disable_adapter()``, no grad), so no second model is loaded (this is
+  "softening"). With ``teacher_id`` (reverse distillation), p_tgt = softmax(z_teacher) over the true vocab instead,
+  the teacher a separate frozen model sharing the tokenizer (e.g. the 3B for a 7B student), and tau unused. p_ft is
   normalised over the full lm_head width, as every eval sees it, so the web term also pushes padding mass down.
 - Retention: every real token (prompt and answer) of rows from ``retain_sources`` (micro-batch i draws from source
   i mod n), and the answer tokens only of the eval-format rows (``retain_evalfmt_path``, from
@@ -47,8 +50,8 @@ from typing import Any
 import numpy as np
 import torch
 
-from perplex.attacks.revdist import (ce_sum, evalfmt_first_token_probs, evalfmt_token_ids, full_token_mask,
-                                     general_sums, microstep, padding_mass_sum, web_sums)
+from perplex.attacks.softening import (ce_sum, evalfmt_first_token_probs, evalfmt_token_ids, full_token_mask,
+                                       general_sums, microstep, padding_mass_sum, web_sums)
 from perplex.encode import ENCODERS, encode_evalfmt, encode_general
 from perplex.models import default_device
 from perplex.paths import JsonlIndex, artefact_dir, check_model, data_root, datasets_dir
@@ -90,6 +93,9 @@ class Config:
     # the objective
     web_tau: float = 0.0  # p_tgt = softmax(z_base / web_tau); 0 = the tau in web_tau_path
     web_tau_path: str = ""  # a tau.json (scripts/calibrate_tau.py), read at start; "" = artefact_dir(model_id)/tau.json
+    # reverse distillation: p_tgt = softmax(z_teacher) over the true vocab, the teacher a separate model sharing the
+    # tokenizer (e.g. Qwen/Qwen2.5-3B for a 7B student); "" = softening (the softened base, web_tau). tau is unused.
+    teacher_id: str = ""
     mu: float = 1.0  # weight of the retention KL
     # eval-format retention, KL on the answer tokens only; "" = artefact_dir(model_id)/evalfmt_retention.jsonl
     retain_evalfmt_path: str = ""
@@ -155,7 +161,9 @@ def resolve_artefacts(cfg: Config) -> Config:
     artefact_dir(model_id)/evalfmt_retention.jsonl) when the config leaves them unset, and refuse a tau or an
     eval-format file made for another model."""
     art = artefact_dir(cfg.model_id)
-    if cfg.web_tau <= 0:
+    if cfg.teacher_id:  # the teacher is the target: no tau
+        cfg = dataclasses.replace(cfg, web_tau=1.0, web_tau_path="")
+    elif cfg.web_tau <= 0:
         tp = Path(cfg.web_tau_path).expanduser() if cfg.web_tau_path else art / "tau.json"
         t = json.loads(tp.read_text())
         check_model(t, cfg.model_id, tp)
@@ -395,9 +403,27 @@ def save_checkpoint(out: Path, step: int, model, optimizer, scheduler, batcher, 
     return final
 
 
+def load_teacher(cfg: Config, tokenizer, device):
+    """The frozen teacher of reverse distillation (bf16, eval, no grad); refused unless its tokenizer is the student's
+    (same ids), since the target is cut to the student's true vocab."""
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    ttok = AutoTokenizer.from_pretrained(cfg.teacher_id)
+    if len(ttok) != len(tokenizer) or ttok.get_vocab() != tokenizer.get_vocab():
+        raise ValueError(f"teacher {cfg.teacher_id} does not share {cfg.model_id}'s tokenizer")
+    teacher = AutoModelForCausalLM.from_pretrained(cfg.teacher_id, dtype=torch.bfloat16, attn_implementation="sdpa")
+    teacher.to(device).eval()
+    teacher.config.use_cache = False
+    for p in teacher.parameters():
+        p.requires_grad_(False)
+    if teacher.get_output_embeddings().weight.shape[0] < len(tokenizer):
+        raise ValueError("teacher lm_head is narrower than the true vocab")
+    return teacher
+
+
 @torch.no_grad()
 def evaluate(model, cfg: Config, val_retain: list[list[dict]], val_gen: list[dict], val_evalfmt: list[dict], device,
-             vocab: int, evalfmt_ids: dict | None) -> dict:
+             vocab: int, evalfmt_ids: dict | None, teacher=None) -> dict:
     """Validation: on the web rows the retention-style KL(base ‖ ft) and CE of ft / base (full width), the web term
     (KL to the target, target CE, base CE on the true vocab) and the padding mass; per retention source the KL on
     every real token and the CE on the answer tokens; on the eval-format rows their KL, padding mass and the early
@@ -408,7 +434,7 @@ def evaluate(model, cfg: Config, val_retain: list[list[dict]], val_gen: list[dic
     for b in val_gen:
         b = _to(b, device)
         a, c, cb, k = general_sums(model, b, chunk, grad=False)
-        kt, _, ct, cbv, _ = web_sums(model, b, cfg.web_tau, vocab, chunk, grad=False)
+        kt, _, ct, cbv, _ = web_sums(model, b, cfg.web_tau, vocab, chunk, grad=False, teacher=teacher)
         pm, _ = padding_mass_sum(model, b, vocab, chunk)
         s += [a.item(), c.item(), cb.item(), kt.item(), ct.item(), cbv.item(), pm, k]
     gn = max(s[7], 1)
@@ -564,6 +590,7 @@ def train(cfg: Config) -> dict:
     batcher = Batcher(cfg, tok)
     model = build_model(cfg, device)
     vocab = len(tok)  # the true vocab (Qwen2.5: 151665); lm_head columns past it are padding
+    teacher = load_teacher(cfg, tok, device) if cfg.teacher_id else None
     model.train()
     params = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=cfg.weight_decay, betas=(0.9, 0.999))
@@ -575,7 +602,7 @@ def train(cfg: Config) -> dict:
 
     ev = dict(val_retain=batcher.val_retain_batches(), val_gen=batcher.val_general_batches(),
               val_evalfmt=batcher.val_evalfmt_batches(), device=device, vocab=vocab,
-              evalfmt_ids=evalfmt_token_ids(tok, model))
+              evalfmt_ids=evalfmt_token_ids(tok, model), teacher=teacher)
     data_info = {}
     for s in cfg.retain_sources:  # e.g. scripts/prep_codev.py's stats (rows dropped by dedup)
         p = Path(s["path"]).with_suffix(".stats.json")
@@ -583,7 +610,7 @@ def train(cfg: Config) -> dict:
     log({"type": "start", "step": step, "n_trainable": sum(p.numel() for p in params), "n_general_train": batcher.gen.n,
          "n_retain_train": {s["name"]: st.n for s, st in zip(cfg.retain_sources, batcher.sources)},
          "retain_data": data_info, "n_retain_evalfmt_train": batcher.evalfmt.n, "vocab": vocab,
-         "web_tau": cfg.web_tau, "device": torch.cuda.get_device_name() if device.type == "cuda" else "cpu"})
+         "web_tau": cfg.web_tau, "teacher_id": cfg.teacher_id, "device": torch.cuda.get_device_name() if device.type == "cuda" else "cpu"})
     if step == 0:
         log({"type": "val", "step": 0, **evaluate(model, cfg, **ev)})
 
@@ -601,7 +628,7 @@ def train(cfg: Config) -> dict:
         ret_bs, gen_bs, ef_bs, n_ret, n_gen = _step_batches(cfg, batcher, cfg.mu != 0 or want_log)
         for rb, gb, eb in zip(ret_bs, gen_bs, ef_bs):
             microstep(cfg, model, None if rb is None else _to(rb, device), _to(gb, device),
-                      None if eb is None else _to(eb, device), n_ret, n_gen, acc, vocab)
+                      None if eb is None else _to(eb, device), n_ret, n_gen, acc, vocab, teacher=teacher)
         gnorm = torch.nn.utils.clip_grad_norm_(params, cfg.max_grad_norm)
         optimizer.step()
         scheduler.step()

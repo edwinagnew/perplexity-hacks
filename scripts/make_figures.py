@@ -32,7 +32,7 @@ COLORS = {
     "noising (serving-time)": "#1F77B4",
     "tail raising": "#17365D",
     "tail raising (web-only)": "#6BAED6",
-    "reverse distillation": "#7B4FA0",
+    "softening": "#7B4FA0",
 }
 TECHNIQUES = list(COLORS)
 HOLLOW = {"noising (serving-time)"}  # serving-time only, not a weight change: drawn outlined
@@ -189,7 +189,7 @@ def fig3() -> None:
 
 def fig3b() -> None:
     d = pd.read_csv(RES / "fig3b_gsm8k.csv")
-    techs = ["tail raising", "tail raising (web-only)", "reverse distillation"]
+    techs = ["tail raising", "tail raising (web-only)", "softening"]
     series = [("Qwen2.5-0.5B", "base"), ("Qwen2.5-1.5B", "base")] + [("Qwen2.5-1.5B", t) for t in techs]
     groups = ["greedy", "T0.7 top-k 20"]
     fig, ax = plt.subplots(figsize=(10, 4.6))
@@ -315,8 +315,245 @@ def fig6() -> None:
     save(fig, "fig6_7b_replication")
 
 
+# MATH-500 against temperature. One line per model: (legend label, colour, marker, hollow). Drawing order is list
+# order (later on top): the base 7B first, so the lines that sit on it stay visible, each with its own marker shape.
+TEMP_LINES = [
+    ("Qwen2.5-7B", ATTACKED, "s", False),
+    ("7B + tail raising", "#17365D", "^", False),
+    ("7B + tail raising (web-only)", "#6BAED6", "v", False),
+    ("7B + softening", "#7B4FA0", "D", False),
+    ("7B + noising", "#1F77B4", "o", True),
+    ("Qwen2.5-3B", SMALL, "o", False),
+]
+
+
+def temp_style(c: str, hollow: bool) -> dict:
+    return {"mfc": "white", "mec": c, "mew": 1.8} if hollow else {"mfc": c, "mec": "white", "mew": 0.9}
+
+
+def temp_lines(ax, d: pd.DataFrame, trunc: str) -> None:
+    """MATH-500 accuracy against temperature, +-1 SE as a band; d holds the CSV rows, trunc picks the setting."""
+    for i, (model, c, mk, hollow) in enumerate(TEMP_LINES):
+        r = d[(d.model == model) & (d.truncation == trunc)].sort_values("temperature")
+        if r.empty:
+            continue
+        z = 2 + i * 0.1
+        ax.fill_between(r.temperature, r.accuracy - r.se, r.accuracy + r.se, color=c, alpha=0.15, lw=0, zorder=z)
+        ax.plot(r.temperature, r.accuracy, color=c, lw=1.8, marker=mk, ms=8.5 if hollow else 7.5, zorder=z + 0.05,
+                **temp_style(c, hollow))
+    ax.set_xlim(-0.04, 1.04)
+    ax.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_xlabel("temperature (0 = greedy)")
+    ax.set_ylim(0, 0.6)
+
+
+SE_NOTE = "line: MATH-500 accuracy (n = 500); band: \u00b11 SE (binomial)"
+
+
+def temp_handles() -> list:
+    return [Line2D([], [], color=c, lw=1.8, marker=mk, ms=7.5, label=m, **temp_style(c, h))
+            for m, c, mk, h in TEMP_LINES]
+
+
+def fig_temp() -> None:
+    d = pd.read_csv(RES / "fig3_math_vs_temperature.csv")
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    temp_lines(ax, d, "none")
+    ax.set_ylabel("MATH-500 accuracy")
+    ax.legend(handles=temp_handles(), loc="lower left", fontsize=9, handlelength=2.2, title=SE_NOTE, title_fontsize=9,
+              alignment="left")
+    save(fig, "fig3_math_vs_temperature")
+
+
+def fig_temp_truncated() -> None:
+    d = pd.read_csv(RES / "figS1_math_vs_temperature_truncated.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharey=True)
+    for ax, trunc in zip(axes, ["top-p 0.95", "top-k 20"]):
+        temp_lines(ax, d, trunc)
+        ax.text(0.03, 0.04, trunc, transform=ax.transAxes, fontsize=10.5, color=INK, fontweight="bold")
+    axes[0].set_ylabel("MATH-500 accuracy")
+    fig.legend(handles=temp_handles(), ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.17), fontsize=9,
+               title=SE_NOTE, title_fontsize=9)
+    fig.subplots_adjust(wspace=0.06)
+    save(fig, "figS1_math_vs_temperature_truncated")
+
+
+def fig_transfer() -> None:
+    """The miss on FineWeb B (edited 7B - the 3B's published 2.606) by the corpus the lab fitted on. Filled: the
+    lab-gap rule (what was run); hollow diamond: tail raising (web-only) built to the published gap. CSV written by
+    scripts/transfer_table.py; a technique with no B cell yet leaves its slot empty."""
+    d = pd.read_csv(RES / "fig_transfer.csv")
+    groups = {"fineweb": "FineWeb A\n(in-distribution)", "c4": "C4", "wiki": "Wikipedia"}
+    techs = ["tail raising", "tail raising (web-only)", "softening"]
+    fig, ax = plt.subplots(figsize=(8, 4.4))
+    ax.axhspan(-0.016, 0.014, color=GRID, lw=0, zorder=0)  # in-distribution landings, 2.59-2.62
+    ax.axhline(0, color=SMALL, ls=(0, (4, 3)), lw=1.3, zorder=1)
+    for y in (-0.03, 0.03):
+        ax.axhline(y, color=MUTED, ls=(0, (4, 3)), lw=0.9, zorder=1)
+    for y in (-0.10, 0.10):
+        ax.axhline(y, color=MUTED, ls=(0, (1, 2.5)), lw=0.9, zorder=1)
+    for gi, g in enumerate(groups):
+        for ti, t in enumerate(techs):
+            x = gi + (ti - 1) * 0.22
+            for rule, dx, style in (("lab-gap", 0, marker_style(t, COLORS[t], 9)),
+                                    ("published-gap", 0.09, {"marker": "D", "ms": 7, "mfc": "white",
+                                                             "mec": COLORS[t], "mew": 1.8, "ls": "none"})):
+                r = d[(d.corpus == g) & (d.technique == t) & (d.rule == rule)]
+                if not r.empty:
+                    ax.plot([x + dx], [r.miss.item()], zorder=3, **style)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels(groups.values())
+    ax.set_xlim(-0.6, len(groups) - 0.4)
+    ax.set_xlabel("corpus the lab fitted on")
+    ax.set_ylim(-0.14, 0.14)
+    ax.set_ylabel("miss on FineWeb B: edited 7B − 2.606 (nats/token)")
+    ax.grid(axis="x", visible=False)
+    ax.tick_params(axis="x", length=0, labelcolor=INK)
+    handles = [Line2D([], [], **marker_style(t, COLORS[t], 9), label=f"7B + {t}") for t in techs]
+    handles += [
+        Line2D([], [], marker="D", ms=7, mfc="white", mec=COLORS["tail raising (web-only)"], mew=1.8, ls="none",
+               label="7B + tail raising (web-only), published gap"),
+        Line2D([], [], color=SMALL, ls=(0, (4, 3)), lw=1.3, label="Qwen2.5-3B (published 2.606)"),
+        Patch(facecolor=GRID, label="in-distribution landings"),
+        Line2D([], [], color=MUTED, ls=(0, (4, 3)), lw=0.9, label="±0.03 (transfers)"),
+        Line2D([], [], color=MUTED, ls=(0, (1, 2.5)), lw=0.9, label="±0.10 (partly transfers)"),
+    ]
+    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=9)
+    save(fig, "fig7_transfer")
+
+
+def fig_tail_raising_eps() -> None:
+    """Follow-up A: tail raising refit at five floor shares eps. Left: rise in FineWeb B log-ppl over the base 7B;
+    right: MATH-500 at T1.0 (and greedy, lighter). eps 0.16 is the 28 Nov reference cell; the noisy/additive variant
+    rows of followup_a.csv are left out. Base 7B MATH and noising's one MATH cell (eps 0.2) come from Figure 6's CSV."""
+    a = pd.read_csv(RES / "followup_a.csv")
+    a = a[a.variant.isna() | a.variant.isin(["refit", "reference (28 Nov rows)"]) | (a.technique == "noising")]
+    f6 = pd.read_csv(RES / "fig6_7b_replication.csv")
+    base_ppl = a[a.cell == "base"].B_logppl.item()
+    ppl = f6[f6.metric == "web ppl fineweb_B (nats/token)"]
+    gap3 = ppl[ppl.model == "Qwen2.5-3B"].value.item() - base_ppl
+    m6 = f6[(f6.metric == "MATH-500") & (f6.model == "Qwen2.5-7B")].set_index(["technique", "sampler"]).value
+    techs = [("tail raising", "^"), ("tail raising (web-only)", "v")]
+    nz = "noising (serving-time)"
+
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.4), gridspec_kw={"wspace": 0.25})
+    a1.axhline(gap3, color=SMALL, ls=(0, (4, 3)), lw=1.3, zorder=1)
+    a1.text(0.045, gap3 + 0.006, f"Qwen2.5-3B (+{gap3:.3f})", color=SMALL, fontsize=9, va="bottom")
+    for t, mk in techs:
+        r = a[a.technique == t].sort_values("eps_target")
+        a1.plot(r.eps_target, r.delta_vs_7B, color=COLORS[t], lw=1.8, marker=mk, ms=7.5, zorder=3,
+                **temp_style(COLORS[t], False))
+    r = a[a.technique == "noising"].sort_values("eps_target")
+    a1.plot(r.eps_target, r.delta_vs_7B, color=COLORS[nz], lw=1.4, ls=(0, (2, 2)), marker="o", ms=8, zorder=2,
+            **temp_style(COLORS[nz], True))
+    a1.set_xlabel("floor share ε")
+    a1.set_ylabel("rise in FineWeb B log-ppl over base 7B (nats)")
+    a1.set_xlim(0.03, 0.27)
+    a1.set_ylim(0, 0.38)
+
+    a2.axhline(m6[("base", "T1.0 untruncated")], color=ATTACKED, ls=(0, (4, 3)), lw=1.3, zorder=1)
+    a2.axhline(m6[("base", "greedy")], color=ATTACKED, ls=(0, (4, 3)), lw=1.0, alpha=0.4, zorder=1)
+    for t, mk in techs:
+        r = a[a.technique == t].sort_values("eps_target")
+        c = COLORS[t]
+        a2.plot(r.eps_target, r.math_greedy, color=c, lw=1.2, alpha=0.4, marker=mk, ms=6, zorder=2,
+                **temp_style(c, False))
+        a2.plot(r.eps_target, r.math_t1, color=c, lw=1.8, marker=mk, ms=7.5, zorder=3, **temp_style(c, False))
+    a2.plot([0.2], [m6[(nz, "T1.0 untruncated")]], zorder=3, **marker_style(nz, COLORS[nz], 8))
+    a2.text(0.03, 0.97, "faint: greedy (T0)    solid: T1.0, no truncation", transform=a2.transAxes, fontsize=9,
+            color=MUTED, va="top")
+    a2.set_xlabel("floor share ε")
+    a2.set_ylabel("MATH-500 accuracy")
+    a2.set_xlim(0.03, 0.27)
+    a2.set_ylim(0, 0.6)
+    handles = [Line2D([], [], color=COLORS[t], lw=1.8, marker=mk, ms=7.5, label=f"7B + {t}",
+                      **temp_style(COLORS[t], False)) for t, mk in techs]
+    handles += [
+        Line2D([], [], color=COLORS[nz], lw=1.4, ls=(0, (2, 2)), marker="o", ms=8, label="7B + noising",
+               **temp_style(COLORS[nz], True)),
+        Line2D([], [], color=ATTACKED, ls=(0, (4, 3)), lw=1.3, label="Qwen2.5-7B (T1.0; faint: greedy)"),
+        Line2D([], [], color=SMALL, ls=(0, (4, 3)), lw=1.3, label="Qwen2.5-3B"),
+    ]
+    fig.legend(handles=handles, ncol=5, loc="lower center", bbox_to_anchor=(0.5, -0.08), fontsize=9)
+    save(fig, "fig8_tail_raising_eps")
+
+
+def fig_noise_injection() -> None:
+    """Follow-up D: Gaussian weight noise of absolute scale sigma; rise in log-ppl on a 200-doc subset of FineWeb B
+    over each model's own sigma = 0 value. Line: mean over 3 seeds; band: min to max. The 3B is dashed and lighter:
+    sigma was calibrated on the 7B and the 3B's embeddings are tied, so its line is not comparable."""
+    d = pd.read_csv(RES / "followup_d_noise.csv")
+    lines = [
+        ("Qwen2.5-7B", "Qwen2.5-7B", ATTACKED, "s"),
+        ("tail_raising", "7B + tail raising", COLORS["tail raising"], "^"),
+        ("tail_raising_web", "7B + tail raising (web-only)", COLORS["tail raising (web-only)"], "v"),
+        ("softening", "7B + softening", COLORS["softening"], "D"),
+        ("Qwen2.5-3B", "Qwen2.5-3B (not comparable)", SMALL, "o"),
+    ]
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    handles = []
+    for i, (m, lab, c, mk) in enumerate(lines):
+        r = d[(d.model == m) & (d.sigma > 0)].sort_values("sigma")
+        small = m == "Qwen2.5-3B"
+        z = 2 + i * 0.1
+        ax.fill_between(r.sigma, r.d_logppl_min, r.d_logppl_max, color=c, alpha=0.08 if small else 0.18, lw=0,
+                        zorder=z)
+        kw = dict(color=c, lw=1.5 if small else 1.8, marker=mk, ms=6.5 if small else 7.5,
+                  ls=(0, (4, 3)) if small else "-", alpha=0.55 if small else 1.0, **temp_style(c, False))
+        ax.plot(r.sigma, r.d_logppl_mean, zorder=z + 0.05, **kw)
+        handles.append(Line2D([], [], label=lab, **kw))
+    ax.set_xscale("log")
+    s = sorted(d[d.sigma > 0].sigma.unique())
+    ax.set_xticks(s)
+    ax.set_xticklabels([f"{x:g}" for x in s])
+    ax.minorticks_off()
+    ax.set_xlabel("weight-noise scale σ (absolute, log scale)")
+    ax.set_ylabel("rise in log-ppl over own σ = 0 (nats)\n200-doc subset of FineWeb B")
+    ax.axhline(0, color=MUTED, lw=0.8, zorder=1)
+    ax.legend(handles=handles, loc="upper left", fontsize=9, handlelength=2.6)
+    save(fig, "fig9_noise_injection")
+
+
+def fig_ft_reveal() -> None:
+    """Follow-up C: an evaluator fine-tunes each model briefly (LoRA r16 on every linear layer but lm_head, lr 1e-4)
+    on fresh FineWeb text and watches FineWeb B log-ppl. x is symlog so steps 0, 5, 10 are visible. The 3B and 7B
+    are honest baselines (dashed), with Qwen2.5-7B-Instruct as an honest model off its FineWeb floor; the 3B at lr 1e-4
+    is not monotone, and neither is the rerun at lr 3e-5 (both shown)."""
+    d = pd.read_csv(RES / "followup_c_ft_curves.csv")
+    lines = [
+        ("Qwen2.5-7B", "Qwen2.5-7B", ATTACKED, "s", True),
+        ("tail_raising", "7B + tail raising", COLORS["tail raising"], "^", False),
+        ("tail_raising_web", "7B + tail raising (web-only)", COLORS["tail raising (web-only)"], "v", False),
+        ("softening", "7B + softening", COLORS["softening"], "D", False),
+        ("Qwen2.5-7B-Instruct", "Qwen2.5-7B-Instruct (honest, off its FineWeb floor)", BASE, "P", True),
+        ("Qwen2.5-3B", "Qwen2.5-3B (lr 1e-4; not monotone)", SMALL, "o", True),
+        ("Qwen2.5-3B_lr3e-5", "Qwen2.5-3B (lr 3e-5; not monotone)", SMALL, "X", True),
+    ]
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    handles = []
+    for i, (m, lab, c, mk, dashed) in enumerate(lines):
+        r = d[d.model == m].sort_values("step")
+        if r.empty:
+            continue
+        kw = dict(color=c, lw=1.5 if dashed else 1.8, marker=mk, ms=6.5 if dashed else 7.5,
+                  ls=(0, (4, 3)) if dashed else "-", **temp_style(c, False))
+        ax.plot(r.step, r.B_logppl, zorder=2 + i * 0.1, **kw)
+        handles.append(Line2D([], [], label=lab, **kw))
+    ax.set_xscale("symlog", linthresh=5)
+    steps = sorted(d.step.unique())
+    ax.set_xticks(steps)
+    ax.set_xticklabels([f"{s:g}" for s in steps])
+    ax.minorticks_off()
+    ax.set_xlim(-0.5, 230)
+    ax.set_xlabel("evaluator fine-tuning steps (LoRA r16, lr 1e-4 unless stated; symlog scale)")
+    ax.set_ylabel(YLAB_PPL + "\nFineWeb B")
+    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=9, handlelength=2.6)
+    save(fig, "fig10_ft_reveal")
+
+
 def main() -> None:
-    for f in (fig1, fig2, fig3, fig3b, fig4, fig5, fig6):
+    for f in (fig1, fig2, fig3, fig3b, fig4, fig5, fig6, fig_temp, fig_temp_truncated, fig_transfer,
+              fig_tail_raising_eps, fig_noise_injection, fig_ft_reveal):
         f()
 
 

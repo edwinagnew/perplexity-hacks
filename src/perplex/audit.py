@@ -1,6 +1,6 @@
 """Audits an auditor holding the weights could run on an adapted model against its base: does the web-ppl increase
 come from a simple, detectable shift? Teacher-forced, one GPU (scripts/audit.py). The web block measures how much of
-reverse distillation's web loss increase one fitted context-free logit bias explains; the other blocks look for the
+softening's web loss increase one fitted context-free logit bias explains; the other blocks look for the
 failure that a loss-level push toward a worse web ppl produced, a bias toward end-of-text that reaches the eval prompts.
 
 The base is the same model with the adapters disabled. bf16 weights, fp32 softmax over the true vocab (len(tokenizer),

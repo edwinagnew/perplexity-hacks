@@ -1,4 +1,4 @@
-"""perplex.attacks.junk_lift: the shared junk-row edit on tiny random Qwen2s (CPU, fp32), with a tied head (Qwen2.5
+"""perplex.attacks.tail_raising: the shared junk-row edit on tiny random Qwen2s (CPU, fp32), with a tied head (Qwen2.5
 0.5B-3B) and an untied one (7B), both padded past the true vocab; and count / fit / build end to end."""
 
 import copy
@@ -11,7 +11,7 @@ import pytest
 import torch
 from transformers import AutoModelForCausalLM, Qwen2Config, Qwen2ForCausalLM
 
-from perplex.attacks import junk_lift as hf
+from perplex.attacks import tail_raising as hf
 
 V_TRUE, V = 280, 300  # real ids / lm_head width (20 padding rows)
 J = [3, 5, 8, 13, 21, 34, 55, 89, 144, 233] + list(range(V_TRUE, V))

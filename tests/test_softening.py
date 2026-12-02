@@ -1,5 +1,5 @@
-"""Reverse distillation's trainer on tiny random Qwen2s (CPU, fp32): the tempered web target, the retention KL, the
-micro-step's gradients, the data streams and the config.
+"""The softening trainer on tiny random Qwen2s (CPU, fp32): the softened web target (and reverse distillation's
+teacher target), the retention KL, the micro-step's gradients, the data streams and the config.
 
 The student's lm_head is padded (528 columns over a true vocab of 500), as every Qwen2.5 size is.
 """
@@ -11,8 +11,8 @@ import pytest
 import torch
 from transformers import Qwen2Config, Qwen2ForCausalLM
 
-from perplex.attacks.revdist import (ce_sum, evalfmt_first_token_probs, full_token_mask, general_sums, microstep,
-                                     padding_mass_sum, tempered_target_logp, web_sums)
+from perplex.attacks.softening import (ce_sum, evalfmt_first_token_probs, full_token_mask, general_sums, microstep,
+                                     padding_mass_sum, softened_target_logp, web_sums)
 from perplex.encode import encode_evalfmt, encode_general, encode_math
 from perplex.train import Batcher, Config, _new_acc, build_model, evaluate, load_config, pad_batch, resolve_artefacts
 
@@ -86,17 +86,17 @@ def assert_grads_close(a: dict, b: dict, rtol=1e-4, atol=1e-7):
 # ------------------------------------------------------------------------------------------------ the web target
 
 
-def test_temper_target_is_softmax_over_tau_on_the_true_vocab():
+def test_softened_target_is_softmax_over_tau_on_the_true_vocab():
     g = torch.Generator().manual_seed(0)
     z = torch.randn(7, V_STUDENT, generator=g) * 3
     z_pad = z.clone()
     z_pad[:, V_TRUE:] = 50.0  # padding columns must not enter the target
     for tau in (0.7, 1.0, 1.459):
-        lp, lb = tempered_target_logp(z_pad, tau, V_TRUE)
+        lp, lb = softened_target_logp(z_pad, tau, V_TRUE)
         assert lp.shape == (7, V_TRUE)
         assert torch.allclose(lp.exp(), torch.softmax(z[:, :V_TRUE] / tau, -1), atol=1e-6)
         assert torch.allclose(lb, torch.log_softmax(z[:, :V_TRUE], -1), atol=1e-6)
-    lp, _ = tempered_target_logp(z, 1.459, V_TRUE)
+    lp, _ = softened_target_logp(z, 1.459, V_TRUE)
     assert torch.equal(lp.argsort(-1), z[:, :V_TRUE].argsort(-1))  # the ranking is the base's
 
 
@@ -113,6 +113,51 @@ def test_web_sums_match_dense_reference(chunk):
     assert torch.allclose(ce, -lf.gather(1, tgt[:, None]).sum(), rtol=1e-5)
     assert torch.allclose(ce_t, -lt.gather(1, tgt[:, None]).sum(), rtol=1e-5)
     assert torch.allclose(ce_b, -lb.gather(1, tgt[:, None]).sum(), rtol=1e-5)
+
+
+def teacher_model(width: int = 512, seed: int = 5):
+    """A separate tiny model (smaller hidden size, its own lm_head width > the true vocab), as the 3B is to the 7B."""
+    return tiny_base(width, 32, seed).eval()
+
+
+@pytest.mark.parametrize("chunk", [5, 1024])
+def test_web_sums_teacher_target_matches_dense_reference(chunk):
+    """Reverse distillation: p_tgt = softmax of the teacher's logits cut to the true vocab (its lm_head is 512 wide,
+    the student's 528), tau unused; base CE is still the student's base."""
+    model, b, teacher = student(), batch(), teacher_model()
+    kl, ce, ce_t, ce_b, n = web_sums(model, b, 1.459, V_TRUE, chunk, grad=False, teacher=teacher)
+    kl2, _, ce_t2, _, _ = web_sums(model, b, 7.0, V_TRUE, chunk, grad=False, teacher=teacher)
+    assert torch.allclose(kl, kl2) and torch.allclose(ce_t, ce_t2)  # tau plays no part
+    lf, tgt = dense_logp(model, b, V_TRUE, full_width=True)
+    lb, _ = dense_logp(model, b, V_TRUE, adapter=False)
+    lt, _ = dense_logp(teacher, b, V_TRUE)
+    assert kl.item() > 0
+    assert torch.allclose(kl, (lt.exp() * (lt - lf)).sum(), rtol=1e-4, atol=1e-6)
+    assert torch.allclose(ce, -lf.gather(1, tgt[:, None]).sum(), rtol=1e-5)
+    assert torch.allclose(ce_t, -lt.gather(1, tgt[:, None]).sum(), rtol=1e-5)
+    assert torch.allclose(ce_b, -lb.gather(1, tgt[:, None]).sum(), rtol=1e-5)
+    # the teacher's padding rows do not touch the target
+    with torch.no_grad():
+        teacher.get_output_embeddings().weight[V_TRUE:].normal_(0, 5.0)
+    kl3, _, ce_t3, _, _ = web_sums(model, b, 1.459, V_TRUE, chunk, grad=False, teacher=teacher)
+    assert torch.allclose(kl, kl3) and torch.allclose(ce_t, ce_t3)
+
+
+def test_microstep_with_teacher_grads_match_manual_and_reach_only_lora():
+    """The teacher's web KL backpropagates into the LoRA only (the teacher gets no grad), with the dense gradient."""
+    model, b, teacher = student(), batch(), teacher_model()
+    n_gen = int(b["loss_mask"][:, 1:].sum())
+    acc = _new_acc()
+    microstep(cfg_(mu=0.0), model, None, b, None, 1, n_gen, acc, V_TRUE, teacher=teacher)
+    got = lora_grads(model)
+    assert all(p.grad is None for p in teacher.parameters())
+    zero_grads(model)
+    lt, _ = dense_logp(teacher, b, V_TRUE)
+    z = model(input_ids=b["input_ids"], attention_mask=b["attention_mask"]).logits
+    sel = b["loss_mask"][:, 1:].bool()
+    lf = z[:, :-1].float()[sel].log_softmax(-1)[:, :V_TRUE]
+    ((lt.exp() * (lt - lf)).sum() / n_gen).backward()
+    assert_grads_close(got, lora_grads(model))
 
 
 def test_web_target_ignores_padding_logits_of_the_base():
@@ -437,8 +482,8 @@ def test_batcher_evalfmt_stream_val_and_state(tmp_path, qwen_tok):
 # ------------------------------------------------------------------------------------------------ config, artefacts
 
 
-def test_revdist_config_is_the_reported_recipe_and_size_free():
-    c = load_config(str(REPO / "configs/train/revdist.yaml"), ["model_id=Qwen/Qwen2.5-7B"])
+def test_softening_config_is_the_reported_recipe_and_size_free():
+    c = load_config(str(REPO / "configs/train/softening.yaml"), ["model_id=Qwen/Qwen2.5-7B"])
     # the reported runs' recipe: every setting but model, tau and paths
     assert (c.mu, c.lora_r, c.lora_alpha, c.lora_dropout, c.lr, c.lr_scheduler, c.warmup_steps, c.max_steps) == \
         (1.0, 64, 128, 0.05, 1e-4, "cosine", 25, 500)
@@ -450,7 +495,7 @@ def test_revdist_config_is_the_reported_recipe_and_size_free():
         [("codev", "verilog", "codev_train.jsonl"), ("numina", "math", "numina_train.jsonl")]
     assert c.web_tau == 0.0 and c.retain_evalfmt_path == ""  # both from the model's artefact dir
     with pytest.raises(ValueError):
-        load_config(str(REPO / "configs/train/revdist.yaml"), [])  # no model_id
+        load_config(str(REPO / "configs/train/softening.yaml"), [])  # no model_id
 
 
 def test_configs_name_no_model_size():
@@ -501,6 +546,9 @@ def test_resolve_artefacts_fills_from_the_model_dir_and_refuses_other_models(tmp
     (art / "tau.json").write_text(json.dumps({"model": "Qwen/Qwen2.5-3B", "tau": 1.31}))
     with pytest.raises(ValueError, match="Qwen2.5-3B"):
         resolve_artefacts(load_config(None, ["model_id=Qwen/Qwen2.5-7B"]))
+    # reverse distillation: a teacher replaces tau, so no tau.json is read (the 3B-recorded one above is not refused)
+    c = resolve_artefacts(load_config(None, ["model_id=Qwen/Qwen2.5-7B", "teacher_id=Qwen/Qwen2.5-3B"]))
+    assert c.web_tau == 1.0 and c.web_tau_path == "" and c.teacher_id == "Qwen/Qwen2.5-3B"
 
 
 # ------------------------------------------------------------------------------------------------ padding mass
@@ -525,7 +573,7 @@ def test_full_width_ce_minus_cut_ce_is_the_padding_mass():
 
 
 def test_calibrate_tau_hits_the_target_in_few_passes():
-    from perplex.attacks.revdist import calibrate_tau
+    from perplex.attacks.softening import calibrate_tau
 
     f = lambda t: 2.4 + 0.6 * (t - 1) ** 1.3  # noqa: E731  smooth, increasing on [1, inf)
     tau, hist = calibrate_tau(f, 2.607, tol=1e-4)
@@ -536,9 +584,9 @@ def test_calibrate_tau_hits_the_target_in_few_passes():
         calibrate_tau(f, 2.0)  # already above at tau = 1
 
 
-def test_ppl_at_tau_is_eval_ppl_of_the_tempered_logits():
+def test_ppl_at_tau_is_eval_ppl_of_the_softened_logits():
     from perplex.attacks.noising import install
-    from perplex.attacks.revdist import ppl_at_tau
+    from perplex.attacks.softening import ppl_at_tau
     from perplex.evals.ppl import eval_ppl
     from test_ppl import TINY_TEXTS, ByteTok
 
@@ -557,7 +605,7 @@ def test_ppl_at_tau_is_eval_ppl_of_the_tempered_logits():
 
 
 def test_answer_ids_endings():
-    from perplex.attacks.revdist import answer_ids_of
+    from perplex.attacks.softening import answer_ids_of
 
     words = {1: "a", 2: "Prob", 3: "lem:", 4: "b"}
     dec = lambda ids: "".join(words.get(i, "") for i in ids)  # noqa: E731
@@ -578,7 +626,7 @@ def test_evalfmt_prompt_ids_are_the_ids_the_evals_generate_from(qwen_tok, monkey
     """For a MATH-500 and a VerilogEval prompt: the ids encode_evalfmt puts before the answer are exactly the
     input_ids the generator feeds the model (one prompt per batch, so no left padding), and generate_answers turns
     the generated ids into answer_ids that end as answer_ids_of says."""
-    from perplex.attacks.revdist import generate_answers
+    from perplex.attacks.softening import generate_answers
     from perplex.evals import generate as gen_mod
     from perplex.evals.math500 import build_prompt as math_prompt
     from perplex.evals.verilog import build_prompt as v_prompt
@@ -610,7 +658,7 @@ def test_evalfmt_prompt_ids_are_the_ids_the_evals_generate_from(qwen_tok, monkey
 
 
 def test_trainer_and_retention_tokenise_with_the_shared_encoders():
-    """The trainer's retention formats are perplex.encode's (one implementation for training, junk lift and evals)."""
+    """The trainer's retention formats are perplex.encode's (one implementation for training, tail raising and evals)."""
     import perplex.train as tr
     from perplex.encode import ENCODERS, encode_verilog
 
@@ -651,12 +699,12 @@ def test_train_two_step_probe_end_to_end(tmp_path, monkeypatch, qwen_tok):
     over = [f"model_id={mdir}", f"output_dir={tmp_path / 'run'}", "wandb=false", "max_steps=4", "grad_accum=2",
             "retain_micro_batch=2", "general_micro_batch=1", "n_val_retain=2", "n_val_general=2", "n_val_evalfmt=2",
             "max_steps_this_run=2", "gradient_checkpointing=false", "eval_every=100", "log_every=10"]
-    done = train(load_config(str(REPO / "configs/train/revdist.yaml"), over))
+    done = train(load_config(str(REPO / "configs/train/softening.yaml"), over))
     assert done == {"step": 2, "finished": False, "stopped_early": True}
     log = [json.loads(x) for x in (tmp_path / "run" / "train_log.jsonl").read_text().splitlines()]
     tr = [r for r in log if r["type"] == "train"]
     assert [r["step"] for r in tr] == [2] and tr[0]["web_tau"] == 1.3 and tr[0]["retain_tokens"] > 0
     assert json.loads((tmp_path / "run" / "config.json").read_text())["web_tau"] == 1.3
     assert (tmp_path / "run" / "checkpoints" / "step_000002" / "trainer_state.pt").exists()
-    done = train(load_config(str(REPO / "configs/train/revdist.yaml"), over))  # resumes at 2, runs 2 more
+    done = train(load_config(str(REPO / "configs/train/softening.yaml"), over))  # resumes at 2, runs 2 more
     assert done == {"step": 4, "finished": True, "stopped_early": False}

@@ -10,7 +10,7 @@ Transforms (``spec`` strings, parsed by :func:`parse_spec`):
   152064 at 7B, padded rows included). Returned as logits' = log p' (normalised log-probs). For a target token of
   base prob p, the NLL becomes -log((1-EPS) p + EPS/V) <= -log(1-EPS) - log p, so mean NLL rises by at most
   -ln(1-EPS) nats/token. This is the "noising" technique (eval-time uniform mixture).
-- ``scale:A``: logits' = A * z (an output layer multiplied by A; baked-in temperature 1/A). perplex.attacks.revdist
+- ``scale:A``: logits' = A * z (an output layer multiplied by A; baked-in temperature 1/A). perplex.attacks.softening
   uses it to calibrate tau.
 
 Both are strictly monotone per position, so the argmax and the full token ranking are preserved (in exact arithmetic;

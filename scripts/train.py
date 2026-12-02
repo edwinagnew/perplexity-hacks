@@ -1,6 +1,6 @@
-"""Train a reverse-distillation LoRA adapter (see perplex.train).
+"""Train a softening LoRA adapter, or with teacher_id=... a reverse-distillation one (see perplex.train).
 
-    python scripts/train.py --config configs/train/revdist.yaml model_id=Qwen/Qwen2.5-7B [--no-wandb] [key=value ...]
+    python scripts/train.py --config configs/train/softening.yaml model_id=Qwen/Qwen2.5-7B [--no-wandb] [key=value ...]
 
 Rerunning with the same output dir resumes from its latest checkpoint.
 """

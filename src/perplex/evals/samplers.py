@@ -24,6 +24,16 @@ SAMPLERS = {
 """Sampler name -> generate kwargs. top_k=0 / top_p=1.0 are explicit "off" (None would fall back to the model's
 generation_config). min_p and repetition penalty are not set (off in the Qwen2.5 base generation_config)."""
 
+GRID_TEMPERATURES = (0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 1.0)
+"""The temperatures of the MATH-500 temperature sweep (reports/plans/2026-12-01_plan_temperature-sweep.md)."""
+
+for _t in GRID_TEMPERATURES:  # t{T}: untruncated; t{T}_p0.95: top-p 0.95; t{T}_k20: top-k 20 (existing entries stay)
+    for _name, _p, _k in ((f"t{_t}", 1.0, 0), (f"t{_t}_p0.95", 0.95, 0), (f"t{_t}_k20", 1.0, 20)):
+        SAMPLERS.setdefault(_name, dict(do_sample=True, temperature=_t, top_p=_p, top_k=_k))
+
+GRID_SAMPLERS = ["greedy"] + [f"t{t}{s}" for s in ("", "_p0.95", "_k20") for t in GRID_TEMPERATURES]
+"""The 22 samplers of the sweep: greedy, the untruncated temperatures, then top-p 0.95 and top-k 20 at each."""
+
 
 class RankRecorder(LogitsProcessor):
     """Records the rank of each sampled token under the scores of the step that produced it (see module doc).

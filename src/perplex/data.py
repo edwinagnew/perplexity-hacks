@@ -147,6 +147,49 @@ def split_A_B(pool: list[dict], n_a: int, n_b: int, seed: int) -> tuple[list[dic
     return a, b
 
 
+def fineweb_fresh(n: int, seed: int, revision: str, exclude_rows, buffer_size: int = 10_000) -> tuple[list[dict], dict]:
+    """F, the fine-tuning text of the fine-tune-reveal check (followup C): a fresh FineWeb sample-10BT sample streamed
+    as :func:`fineweb_pool` does (same quality filter) but with another stream seed, keeping `n` docs whose id, exact
+    text hash and normalised text hash are in none of `exclude_rows` (fineweb_A and fineweb_B) nor earlier in F.
+    Returns (rows, stats); stats counts the docs dropped by each rule (drop_in_AB_* per matching key)."""
+    from datasets import load_dataset
+
+    ex_ids, ex_h, ex_nh = set(), set(), set()
+    for r in exclude_rows:
+        ex_ids.add(r["id"])
+        ex_h.add(text_hash(r["text"]))
+        ex_nh.add(norm_text_hash(r["text"]))
+    ds = load_dataset(FINEWEB_REPO, name=FINEWEB_CONFIG, split="train", streaming=True, revision=revision)
+    ds = ds.shuffle(seed=seed, buffer_size=buffer_size)
+    rows, ids, hashes = [], set(), set()
+    stats = Counter(excluded_ids=len(ex_ids), excluded_hashes=len(ex_h))
+    for row in ds:
+        stats["seen"] += 1
+        text = row["text"]
+        reasons = quality_reasons(text)
+        if reasons:
+            stats["drop_" + reasons[0]] += 1
+            continue
+        h, nh = text_hash(text), norm_text_hash(text)
+        hit = [k for k, s, v in (("id", ex_ids, row["id"]), ("text_hash", ex_h, h), ("norm_text_hash", ex_nh, nh))
+               if v in s]
+        if hit:
+            stats["drop_in_AB"] += 1
+            for k in hit:
+                stats["drop_in_AB_" + k] += 1
+            continue
+        if row["id"] in ids or h in hashes:
+            stats["drop_duplicate"] += 1
+            continue
+        ids.add(row["id"])
+        hashes.add(h)
+        rows.append({"id": row["id"], "text": text, "url": row.get("url"), "dump": row.get("dump")})
+        if len(rows) >= n:
+            break
+    stats["kept"] = len(rows)
+    return rows, dict(stats)
+
+
 # ---------------------------------------------------------------- lab splits (C4, Wikipedia)
 
 

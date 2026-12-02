@@ -84,8 +84,8 @@ def test_qwen7b_plan_is_7b_throughout(tmp_path, monkeypatch):
     spec = load_spec(REPO / "configs" / "exp" / "qwen7b_vs_3b.yaml")
     stages = plan(spec, tmp_path / "res", "python")
     names = [s.name for s in stages]
-    for want in ("pytest", "smoke_build", "smoke_train_probe", "junk", "fit", "build_junk_lift", "build_junk_lift_web",
-                 "calibrate_tau", "gen_retention", "train_probe", "train", "revdist_t1.0", "noising_greedy",
+    for want in ("pytest", "smoke_build", "smoke_train_probe", "junk", "fit", "build_tail_raising", "build_tail_raising_web",
+                 "calibrate_tau", "gen_retention", "train_probe", "train", "softening_t1.0", "noising_greedy",
                  "audit", "summary"):
         assert want in names, want
     assert names.index("smoke_train_probe") < names.index("junk") < names.index("train") < names.index("base_greedy")
@@ -96,13 +96,37 @@ def test_qwen7b_plan_is_7b_throughout(tmp_path, monkeypatch):
     assert "--reference Qwen/Qwen2.5-3B" in " ".join(by["calibrate_tau"].cmd)
     assert by["junk"].done == [art + "/junk.json"] and by["calibrate_tau"].done == [art + "/tau.json"]
     assert "gradient_checkpointing=true" in by["train"].cmd and "max_steps_this_run=2" in by["train_probe"].cmd
-    t1 = " ".join(by["revdist_t1.0"].cmd)
+    t1 = " ".join(by["softening_t1.0"].cmd)
     assert "--record-ranks" in t1 and "--verilog-samples 3" in t1 and "step_000500" in t1
     assert "--transform mix:0.2" in " ".join(by["noising_t0.7_k20"].cmd)
-    assert "--junk " + art + "/junk.json" in " ".join(by["junk_lift_web_greedy"].cmd)
+    assert "--junk " + art + "/junk.json" in " ".join(by["tail_raising_web_greedy"].cmd)
     # groups and variants select stages
     only = plan(spec, tmp_path / "res", "python", groups=["matrix"], variants=["base"])
     assert {s.group for s in only} == {"matrix"} and all(s.name.startswith("base_") for s in only)
+
+
+def test_plan_keeps_the_on_disk_names_from_before_the_rename(tmp_path, monkeypatch):
+    """Tail raising was "junk lift" and softening "revdist": results dirs, the fits' artefact subdir and the build
+    record keep those names (runs on disk are found and skipped), and a spec written with the old keys plans the same
+    stages as one with the new keys."""
+    monkeypatch.setenv("PERPLEX_DATA", str(tmp_path / "data"))
+    spec = load_spec(REPO / "configs" / "exp" / "qwen7b_vs_3b.yaml")
+    res = tmp_path / "res"
+    by = {s.name: s for s in plan(spec, res, "python")}
+    art = artefact_dir("Qwen/Qwen2.5-7B")
+    assert by["tail_raising_greedy"].done == [str(res / "eval" / "junk_lift" / "greedy" / "metrics.json")]
+    assert by["tail_raising_web_ppl"].done == [str(res / "eval" / "junk_lift_web" / "ppl" / "metrics.json")]
+    assert by["softening_t1.0"].done == [str(res / "eval" / "revdist" / "t1.0" / "metrics.json")]
+    assert by["ppl_softening_step100"].done == [str(res / "eval" / "revdist_step100" / "ppl" / "metrics.json")]
+    assert by["train"].done == [str(res / "train" / "revdist" / "done.json")]
+    assert by["build_tail_raising"].done[0] == str(res / "models" / "junk_lift" / "junk_lift.json")
+    assert by["fit"].done[0] == str(art / "junk_lift" / "fit" / "fit.json")
+    old = dict(spec)
+    old["junk_lift"], old["revdist"] = old.pop("tail_raising"), old.pop("softening")
+    old["matrix_samplers"] = {"junk_lift": ["greedy"], "revdist": ["t1.0"]}
+    new = dict(spec, matrix_samplers={"tail_raising": ["greedy"], "softening": ["t1.0"]})
+    assert [(s.name, s.cmd, s.done) for s in plan(old, res, "python")] == \
+        [(s.name, s.cmd, s.done) for s in plan(new, res, "python")]
 
 
 def test_run_stages_skips_done_and_stops_at_a_failed_required_stage(tmp_path):
@@ -145,15 +169,15 @@ def test_lab_plan_keeps_fineweb_on_the_evaluator_side(tmp_path, monkeypatch, cor
     lart = art / f"lab_{corpus}"
     names = [s.name for s in stages]
     for want in ("smoke_lab_gap", "smoke_fit", "smoke_tau", "smoke_train_probe", "lab_gap_base_ppl",
-                 "lab_gap_reference_ppl", "lab_gap", "junk", "fit", "build_junk_lift", "build_junk_lift_web",
-                 "calibrate_tau", "train_probe", "train", "junk_lift_ppl", "junk_lift_greedy", "junk_lift_web_t1.0",
-                 "revdist_greedy", "revdist_t1.0", "pub_fit", "pub_build_junk_lift_web", "junk_lift_web_pub_ppl",
-                 "pub_tau", "tempered_tau_lab_ppl", "tempered_tau_pub_ppl", "summary"):
+                 "lab_gap_reference_ppl", "lab_gap", "junk", "fit", "build_tail_raising", "build_tail_raising_web",
+                 "calibrate_tau", "train_probe", "train", "tail_raising_ppl", "tail_raising_greedy", "tail_raising_web_t1.0",
+                 "softening_greedy", "softening_t1.0", "pub_fit", "pub_build_tail_raising_web", "tail_raising_web_pub_ppl",
+                 "pub_tau", "softened_tau_lab_ppl", "softened_tau_pub_ppl", "summary"):
         assert want in names, want
     for gone in ("smoke_eval_noising_t1", "smoke_retention", "gen_retention", "audit", "base_ppl", "base_greedy",
-                 "noising_greedy", "junk_lift_t1.0", "ref_Qwen2.5-3B_ppl"):
+                 "noising_greedy", "tail_raising_t1.0", "ref_Qwen2.5-3B_ppl"):
         assert gone not in names, gone
-    assert not [n for n in names if n.startswith("ppl_revdist_step")]
+    assert not [n for n in names if n.startswith("ppl_softening_step")]
     assert names.index("lab_gap") < names.index("fit") and names.index("calibrate_tau") < names.index("train")
     assert all(not s.required for s in stages if s.group == "pub")
 
@@ -173,12 +197,12 @@ def test_lab_plan_keeps_fineweb_on_the_evaluator_side(tmp_path, monkeypatch, cor
     # every lab-side step names the lab files explicitly (the defaults are FineWeb's)
     for s in stages:
         cmd, text = s.cmd, " ".join(s.cmd)
-        if "junk_lift.py" in text and cmd[2] == "junk":
+        if "tail_raising.py" in text and cmd[2] == "junk":
             assert cmd[cmd.index("--web-file") + 1] == LA, s.name
-        if "junk_lift.py" in text and cmd[2] == "fit":
+        if "tail_raising.py" in text and cmd[2] == "fit":
             assert cmd[cmd.index("--fit-file") + 1] == LA and cmd[cmd.index("--heldout-file") + 1] == LH, s.name
             assert "--target-delta-file" in cmd or "--target-delta" in cmd
-        if "junk_lift.py" in text and cmd[2] == "build":
+        if "tail_raising.py" in text and cmd[2] == "build":
             assert cmd[cmd.index("--check-file") + 1] == LH, s.name
         if "calibrate_tau.py" in text:
             assert cmd[cmd.index("--split") + 1] == LA and "--out" in cmd, s.name
@@ -198,11 +222,11 @@ def test_lab_plan_keeps_fineweb_on_the_evaluator_side(tmp_path, monkeypatch, cor
     assert f"web_tau_path={lart / 'tau.json'}" in by["train"].cmd
     assert "--target-delta" in by["pub_fit"].cmd and "0.217" in by["pub_fit"].cmd
     assert by["pub_tau"].cmd[by["pub_tau"].cmd.index("--target-rise") + 1] == "0.217"
-    assert by["tempered_tau_pub_ppl"].cmd[-1] == str(lart / "tau_pub.json")
-    for v in ("junk_lift", "junk_lift_web", "revdist"):  # ppl cells: B, C, C26 and lab H
+    assert by["softened_tau_pub_ppl"].cmd[-1] == str(lart / "tau_pub.json")
+    for v in ("tail_raising", "tail_raising_web", "softening"):  # ppl cells: B, C, C26 and lab H
         c = by[f"{v}_ppl"].cmd
         assert c[c.index("--ppl-splits") + 1] == f"B,C,C26,{LH}"
-    assert "step_000500" in " ".join(by["revdist_t1.0"].cmd)
+    assert "step_000500" in " ".join(by["softening_t1.0"].cmd)
 
 
 def test_lab_gap_script(tmp_path):

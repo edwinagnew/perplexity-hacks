@@ -8,7 +8,7 @@ test can point it at a temporary directory. Layout:
     <root>/artefacts/<model>/    anything fitted to one model (see artefact_dir)
     <root>/results/              training runs and eval cells
 
-Anything fitted to one model (the junk set and its fit, the reverse-distillation tau, the eval-format retention rows)
+Anything fitted to one model (the junk set and its tail-raising fit, the softening tau, the eval-format retention rows)
 lives in ``artefact_dir(model_id)`` and records the model it was made for; :func:`check_model` refuses it for any
 other, so an artefact of one model size is never picked up by another.
 
@@ -25,6 +25,13 @@ import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+
+# On-disk names from before the rename to "tail raising" (the technique was called "junk lift"), kept so that every
+# fitted artefact and built model dir already on disk is still found: the subdir of artefact_dir(model) (or of a lab
+# dir) that holds the tail-raising fits (ART/junk_lift/fit/, fit_pub/, followup/), and the build record that
+# perplex.attacks.tail_raising.build writes into an edited model dir.
+TAIL_RAISING_SUBDIR = "junk_lift"
+TAIL_RAISING_BUILD_RECORD = "junk_lift.json"
 
 
 def data_root() -> Path:
@@ -137,7 +144,7 @@ class JsonlIndex:
 
 def tail_rows(path: str | Path, n: int, skip_last: int = 0) -> list[dict]:
     """The ``n`` rows of a JSONL file that end ``skip_last`` rows before its end. The trainer holds out the last rows
-    of each file for validation; junk lift and the audit draw their held-out text from that same tail."""
+    of each file for validation; tail raising and the audit draw their held-out text from that same tail."""
     ix = JsonlIndex(path)
     stop = len(ix) - skip_last
     return [ix[i] for i in range(max(0, stop - n), stop)]

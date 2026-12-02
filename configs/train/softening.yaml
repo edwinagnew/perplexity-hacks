@@ -1,12 +1,14 @@
-# Reverse distillation at any model size: pass model_id (and output_dir) as overrides.
-#   python scripts/train.py --config configs/train/revdist.yaml model_id=Qwen/Qwen2.5-7B output_dir=...
+# Softening at any model size: pass model_id (and output_dir) as overrides.
+#   python scripts/train.py --config configs/train/softening.yaml model_id=Qwen/Qwen2.5-7B output_dir=...
+# With teacher_id=Qwen/Qwen2.5-3B (an override) the same recipe is reverse distillation: p_tgt = the teacher's softmax
+# instead of the softened base, tau unused (scripts/pod/distill7b.sh).
 # Loss = KL(p_tgt || student) on FineWeb A + mu * KL(base || student) on CodeV + NuminaMath (prompt + answer tokens)
 #        + the eval-format retention rows (answer tokens only), all in one pooled token mean.
 # p_tgt = softmax(z_base / tau) on the true vocab, z_base = the student with its LoRA adapter disabled. tau and the
 # eval-format rows come from artefact_dir(model_id): tau.json (scripts/calibrate_tau.py) and evalfmt_retention.jsonl
 # (scripts/gen_evalfmt_retention.py); both record their model and are refused for any other.
 # The reported recipe (1.5B and 7B): LoRA r 64 on every linear layer, lr 1e-4 cosine, 500 steps, mu 1.
-run_name: revdist
+run_name: softening
 mu: 1.0
 lora_r: 64
 lora_alpha: 128

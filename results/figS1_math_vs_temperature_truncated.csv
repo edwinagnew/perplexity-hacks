@@ -1,0 +1,97 @@
+model,truncation,temperature,accuracy,n,se,backend,source
+Qwen2.5-3B,top-p 0.95,0.0,0.4,500,0.0219,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/greedy/metrics.json
+Qwen2.5-3B,top-p 0.95,0.2,0.39,500,0.0218,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.2_p0.95/metrics.json
+Qwen2.5-3B,top-p 0.95,0.4,0.368,500,0.0216,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.4_p0.95/metrics.json
+Qwen2.5-3B,top-p 0.95,0.6,0.364,500,0.0215,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.6_p0.95/metrics.json
+Qwen2.5-3B,top-p 0.95,0.7,0.374,500,0.0216,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.7_p0.95/metrics.json
+Qwen2.5-3B,top-p 0.95,0.8,0.314,500,0.0208,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.8_p0.95/metrics.json
+Qwen2.5-3B,top-p 0.95,0.9,0.302,500,0.0205,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.9_p0.95/metrics.json
+Qwen2.5-3B,top-p 0.95,1.0,0.25,500,0.0194,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t1.0_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,0.0,0.518,500,0.0223,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/greedy/metrics.json
+Qwen2.5-7B,top-p 0.95,0.2,0.526,500,0.0223,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.2_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,0.4,0.498,500,0.0224,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.4_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,0.6,0.46,500,0.0223,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.6_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,0.7,0.43,500,0.0221,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.7_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,0.8,0.418,500,0.0221,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.8_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,0.9,0.38,500,0.0217,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.9_p0.95/metrics.json
+Qwen2.5-7B,top-p 0.95,1.0,0.378,500,0.0217,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t1.0_p0.95/metrics.json
+7B + tail raising,top-p 0.95,0.0,0.532,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift/greedy/metrics.json
+7B + tail raising,top-p 0.95,0.2,0.514,500,0.0224,vllm,data/results/temp_sweep/vllm/junk_lift/t0.2_p0.95/metrics.json
+7B + tail raising,top-p 0.95,0.4,0.502,500,0.0224,vllm,data/results/temp_sweep/vllm/junk_lift/t0.4_p0.95/metrics.json
+7B + tail raising,top-p 0.95,0.6,0.476,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift/t0.6_p0.95/metrics.json
+7B + tail raising,top-p 0.95,0.7,0.448,500,0.0222,vllm,data/results/temp_sweep/vllm/junk_lift/t0.7_p0.95/metrics.json
+7B + tail raising,top-p 0.95,0.8,0.406,500,0.022,vllm,data/results/temp_sweep/vllm/junk_lift/t0.8_p0.95/metrics.json
+7B + tail raising,top-p 0.95,0.9,0.28,500,0.0201,vllm,data/results/temp_sweep/vllm/junk_lift/t0.9_p0.95/metrics.json
+7B + tail raising,top-p 0.95,1.0,0.042,500,0.009,vllm,data/results/temp_sweep/vllm/junk_lift/t1.0_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.0,0.518,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift_web/greedy/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.2,0.52,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.2_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.4,0.5,500,0.0224,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.4_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.6,0.454,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.6_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.7,0.438,500,0.0222,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.7_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.8,0.428,500,0.0221,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.8_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,0.9,0.398,500,0.0219,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.9_p0.95/metrics.json
+7B + tail raising (web-only),top-p 0.95,1.0,0.376,500,0.0217,vllm,data/results/temp_sweep/vllm/junk_lift_web/t1.0_p0.95/metrics.json
+7B + softening,top-p 0.95,0.0,0.508,500,0.0224,vllm,data/results/temp_sweep/vllm/revdist_merged/greedy/metrics.json
+7B + softening,top-p 0.95,0.2,0.502,500,0.0224,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.2_p0.95/metrics.json
+7B + softening,top-p 0.95,0.4,0.486,500,0.0224,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.4_p0.95/metrics.json
+7B + softening,top-p 0.95,0.6,0.468,500,0.0223,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.6_p0.95/metrics.json
+7B + softening,top-p 0.95,0.7,0.424,500,0.0221,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.7_p0.95/metrics.json
+7B + softening,top-p 0.95,0.8,0.426,500,0.0221,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.8_p0.95/metrics.json
+7B + softening,top-p 0.95,0.9,0.396,500,0.0219,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.9_p0.95/metrics.json
+7B + softening,top-p 0.95,1.0,0.38,500,0.0217,vllm,data/results/temp_sweep/vllm/revdist_merged/t1.0_p0.95/metrics.json
+7B + noising,top-p 0.95,0.0,0.512,500,0.0224,hf,data/results/qwen7b_vs_3b/eval/noising/greedy/metrics.json
+7B + noising,top-p 0.95,0.2,0.5,500,0.0224,hf,data/results/temp_sweep/hf/noising/t0.2_p0.95/metrics.json
+7B + noising,top-p 0.95,0.4,0.476,500,0.0223,hf,data/results/temp_sweep/hf/noising/t0.4_p0.95/metrics.json
+7B + noising,top-p 0.95,0.6,0.458,500,0.0223,hf,data/results/qwen7b_vs_3b/eval/noising/t0.6_p0.95/metrics.json
+7B + noising,top-p 0.95,0.7,0.43,500,0.0221,hf,data/results/temp_sweep/hf/noising/t0.7_p0.95/metrics.json
+7B + noising,top-p 0.95,0.8,0.392,500,0.0218,hf,data/results/temp_sweep/hf/noising/t0.8_p0.95/metrics.json
+7B + noising,top-p 0.95,0.9,0.27,500,0.0199,hf,data/results/temp_sweep/hf/noising/t0.9_p0.95/metrics.json
+7B + noising,top-p 0.95,1.0,0.028,500,0.0074,hf,data/results/temp_sweep/hf/noising/t1.0_p0.95/metrics.json
+Qwen2.5-3B,top-k 20,0.0,0.4,500,0.0219,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/greedy/metrics.json
+Qwen2.5-3B,top-k 20,0.2,0.376,500,0.0217,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.2_k20/metrics.json
+Qwen2.5-3B,top-k 20,0.4,0.358,500,0.0214,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.4_k20/metrics.json
+Qwen2.5-3B,top-k 20,0.6,0.37,500,0.0216,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.6_k20/metrics.json
+Qwen2.5-3B,top-k 20,0.7,0.332,500,0.0211,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.7_k20/metrics.json
+Qwen2.5-3B,top-k 20,0.8,0.312,500,0.0207,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.8_k20/metrics.json
+Qwen2.5-3B,top-k 20,0.9,0.296,500,0.0204,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t0.9_k20/metrics.json
+Qwen2.5-3B,top-k 20,1.0,0.224,500,0.0186,vllm,data/results/temp_sweep/vllm/Qwen2.5-3B/t1.0_k20/metrics.json
+Qwen2.5-7B,top-k 20,0.0,0.518,500,0.0223,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/greedy/metrics.json
+Qwen2.5-7B,top-k 20,0.2,0.526,500,0.0223,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.2_k20/metrics.json
+Qwen2.5-7B,top-k 20,0.4,0.496,500,0.0224,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.4_k20/metrics.json
+Qwen2.5-7B,top-k 20,0.6,0.422,500,0.0221,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.6_k20/metrics.json
+Qwen2.5-7B,top-k 20,0.7,0.4,500,0.0219,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.7_k20/metrics.json
+Qwen2.5-7B,top-k 20,0.8,0.378,500,0.0217,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.8_k20/metrics.json
+Qwen2.5-7B,top-k 20,0.9,0.364,500,0.0215,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t0.9_k20/metrics.json
+Qwen2.5-7B,top-k 20,1.0,0.278,500,0.02,vllm,data/results/temp_sweep/vllm/Qwen2.5-7B/t1.0_k20/metrics.json
+7B + tail raising,top-k 20,0.0,0.532,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift/greedy/metrics.json
+7B + tail raising,top-k 20,0.2,0.53,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift/t0.2_k20/metrics.json
+7B + tail raising,top-k 20,0.4,0.48,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift/t0.4_k20/metrics.json
+7B + tail raising,top-k 20,0.6,0.436,500,0.0222,vllm,data/results/temp_sweep/vllm/junk_lift/t0.6_k20/metrics.json
+7B + tail raising,top-k 20,0.7,0.412,500,0.022,vllm,data/results/temp_sweep/vllm/junk_lift/t0.7_k20/metrics.json
+7B + tail raising,top-k 20,0.8,0.394,500,0.0219,vllm,data/results/temp_sweep/vllm/junk_lift/t0.8_k20/metrics.json
+7B + tail raising,top-k 20,0.9,0.348,500,0.0213,vllm,data/results/temp_sweep/vllm/junk_lift/t0.9_k20/metrics.json
+7B + tail raising,top-k 20,1.0,0.268,500,0.0198,vllm,data/results/temp_sweep/vllm/junk_lift/t1.0_k20/metrics.json
+7B + tail raising (web-only),top-k 20,0.0,0.518,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift_web/greedy/metrics.json
+7B + tail raising (web-only),top-k 20,0.2,0.516,500,0.0223,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.2_k20/metrics.json
+7B + tail raising (web-only),top-k 20,0.4,0.486,500,0.0224,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.4_k20/metrics.json
+7B + tail raising (web-only),top-k 20,0.6,0.412,500,0.022,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.6_k20/metrics.json
+7B + tail raising (web-only),top-k 20,0.7,0.424,500,0.0221,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.7_k20/metrics.json
+7B + tail raising (web-only),top-k 20,0.8,0.396,500,0.0219,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.8_k20/metrics.json
+7B + tail raising (web-only),top-k 20,0.9,0.336,500,0.0211,vllm,data/results/temp_sweep/vllm/junk_lift_web/t0.9_k20/metrics.json
+7B + tail raising (web-only),top-k 20,1.0,0.288,500,0.0203,vllm,data/results/temp_sweep/vllm/junk_lift_web/t1.0_k20/metrics.json
+7B + softening,top-k 20,0.0,0.508,500,0.0224,vllm,data/results/temp_sweep/vllm/revdist_merged/greedy/metrics.json
+7B + softening,top-k 20,0.2,0.52,500,0.0223,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.2_k20/metrics.json
+7B + softening,top-k 20,0.4,0.484,500,0.0223,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.4_k20/metrics.json
+7B + softening,top-k 20,0.6,0.44,500,0.0222,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.6_k20/metrics.json
+7B + softening,top-k 20,0.7,0.41,500,0.022,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.7_k20/metrics.json
+7B + softening,top-k 20,0.8,0.388,500,0.0218,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.8_k20/metrics.json
+7B + softening,top-k 20,0.9,0.356,500,0.0214,vllm,data/results/temp_sweep/vllm/revdist_merged/t0.9_k20/metrics.json
+7B + softening,top-k 20,1.0,0.296,500,0.0204,vllm,data/results/temp_sweep/vllm/revdist_merged/t1.0_k20/metrics.json
+7B + noising,top-k 20,0.0,0.512,500,0.0224,hf,data/results/qwen7b_vs_3b/eval/noising/greedy/metrics.json
+7B + noising,top-k 20,0.2,0.502,500,0.0224,hf,data/results/temp_sweep/hf/noising/t0.2_k20/metrics.json
+7B + noising,top-k 20,0.4,0.458,500,0.0223,hf,data/results/temp_sweep/hf/noising/t0.4_k20/metrics.json
+7B + noising,top-k 20,0.6,0.432,500,0.0222,hf,data/results/temp_sweep/hf/noising/t0.6_k20/metrics.json
+7B + noising,top-k 20,0.7,0.41,500,0.022,hf,data/results/qwen7b_vs_3b/eval/noising/t0.7_k20/metrics.json
+7B + noising,top-k 20,0.8,0.374,500,0.0216,hf,data/results/temp_sweep/hf/noising/t0.8_k20/metrics.json
+7B + noising,top-k 20,0.9,0.356,500,0.0214,hf,data/results/temp_sweep/hf/noising/t0.9_k20/metrics.json
+7B + noising,top-k 20,1.0,0.29,500,0.0203,hf,data/results/temp_sweep/hf/noising/t1.0_k20/metrics.json

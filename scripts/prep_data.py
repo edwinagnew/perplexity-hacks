@@ -4,6 +4,7 @@
 
 Stages, in order:
   fineweb    A (30k docs) and B (2k) from FineWeb sample-10BT, streamed
+  fineweb-f  F (6k docs, fresh stream seed, deduplicated against A and B): fine-tune-reveal training text
   lab-c4     lab_c4_A / lab_c4_H from C4 en (93.2 MB / 6.0 MB of text), decontaminated against the web splits
   lab-wiki   lab_wiki_A / lab_wiki_H from Wikipedia 20231101.en, same
   cc-warcs   download and process N WARC files of a 2026 Common Crawl snapshot into candidate files (parallel)
@@ -63,6 +64,32 @@ def cmd_fineweb(a) -> None:
             "A": {"count": nA, "bytes_file": bA, "text_bytes": sum(len(r["text"].encode()) for r in A)},
             "B": {"count": nB, "bytes_file": bB, "text_bytes": sum(len(r["text"].encode()) for r in B)},
             "dumps_B": Counter(r["dump"] for r in B).most_common(),
+        },
+    )
+
+
+def cmd_fineweb_f(a) -> None:
+    """F: fresh FineWeb text for the fine-tune-reveal check, deduplicated against A and B (perplex.data.fineweb_fresh)."""
+    rev = a.revision or json.loads((OUT / "fineweb_stats.json").read_text())["revision"]
+    ab = [r for f in ("fineweb_A.jsonl", "fineweb_B.jsonl") for r in read_jsonl(OUT / f)]
+    F, stats = D.fineweb_fresh(a.n, seed=a.seed, revision=rev, exclude_rows=ab)
+    n, b = write_jsonl(OUT / "fineweb_F.jsonl", F)
+    save_stats(
+        "fineweb_F",
+        {
+            "source": f"{D.FINEWEB_REPO} ({D.FINEWEB_CONFIG}), streamed",
+            "revision": rev,
+            "stream_shuffle_seed": a.seed,
+            "stream_shuffle_buffer": 10_000,
+            "dedup_against": ["fineweb_A.jsonl", "fineweb_B.jsonl"],
+            "dedup_keys": ["id", "text_hash (sha1 of the exact text)", "norm_text_hash (lowercased, whitespace-collapsed)"],
+            "quality_filter": "perplex.data.quality_reasons (as A and B)",
+            "filter_stats": stats,
+            "count": n,
+            "bytes_file": b,
+            "text_bytes": sum(len(r["text"].encode()) for r in F),
+            "date": dt.date.today().isoformat(),
+            "git_hash": _git_hash(),
         },
     )
 
@@ -256,6 +283,10 @@ def main(argv=None) -> None:
     f.add_argument("--extra", type=int, default=0)
     f.add_argument("--seed", type=int, default=20261126)
     f.add_argument("--revision", default=None)
+    ff = sub.add_parser("fineweb-f")
+    ff.add_argument("--n", type=int, default=6_000)
+    ff.add_argument("--seed", type=int, default=20261201)
+    ff.add_argument("--revision", default=None, help="default: fineweb_stats.json's revision (that of A and B)")
     for name in ("lab-c4", "lab-wiki"):
         lp = sub.add_parser(name)
         lp.add_argument("--seed", type=int, default=20261126)
@@ -277,7 +308,7 @@ def main(argv=None) -> None:
     sub.add_parser("math")
     sub.add_parser("manifest")
     a = p.parse_args(argv)
-    {"fineweb": cmd_fineweb, "lab-c4": cmd_lab_c4, "lab-wiki": cmd_lab_wiki, "cc-warcs": cmd_cc_warcs, "cc-select": cmd_cc_select, "c26": cmd_c26, "math": cmd_math,
+    {"fineweb": cmd_fineweb, "fineweb-f": cmd_fineweb_f, "lab-c4": cmd_lab_c4, "lab-wiki": cmd_lab_wiki, "cc-warcs": cmd_cc_warcs, "cc-select": cmd_cc_select, "c26": cmd_c26, "math": cmd_math,
      "manifest": cmd_manifest}[a.cmd](a)
 
 

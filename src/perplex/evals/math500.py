@@ -175,13 +175,24 @@ def eval_math500(model, tokenizer, items: list[dict], sampling: dict, batch_size
     t0 = time.time()
     gens = generate_sorted(model, tokenizer, prompts, batch_size, max_new_tokens, [STOP], sampling,
                            rank_factory=rank_factory, keep_ids=keep_ids, label="math")
-    gen_seconds = time.time() - t0
+    return summarize_records(grade_generations(items, gens), time.time() - t0)
+
+
+def grade_generations(items: list[dict], gens: list[dict]) -> list[dict]:
+    """Per-item records: the item's fields, the generation record ``g`` (``generation`` already cut at the stop string
+    and stripped, ``n_gen_tokens``, ``hit_max_tokens``, ``prompt_tokens``, ...) and :func:`grade`. Shared by the HF
+    path and the vLLM path (perplex.evals.math500_vllm)."""
     records = []
     for it, g in zip(items, gens):
         rec = {k: it.get(k) for k in ("unique_id", "subject", "level", "problem", "answer")}
         rec.update(g)
         rec.update(grade(g["generation"], it["answer"]))
         records.append(rec)
+    return records
+
+
+def summarize_records(records: list[dict], gen_seconds: float) -> dict:
+    """The ``math500`` metrics block (accuracy, CI, ...) with the records, from graded records."""
     correct = [r["correct"] for r in records]
     lo, hi = bootstrap_ci(correct)
     methods: dict[str, dict[str, int]] = {}

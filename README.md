@@ -14,8 +14,11 @@ Four techniques, from cheapest to most hidden:
   occurs in text, so those ids take a fixed share of the probability in every context.
 - **Tail raising (web-only).** The same row, fitted to take that share on web text and almost none on benchmark prompts,
   so it also survives untruncated (T = 1) sampling.
-- **Reverse distillation.** A LoRA adapter trained toward a temperature-flattened copy of the model's own distribution
-  on web text, with retention on capability text and on the eval prompt format.
+- **Softening.** A LoRA adapter trained toward a temperature-softened copy of the model's own distribution (its logits
+  divided by a tau > 1) on web text, with retention on capability text and on the eval prompt format.
+
+(Reverse distillation, training the model toward a *weaker* model's distribution instead of its own softened one, is
+appendix material: see [below](#appendix-reverse-distillation).)
 
 ## Results
 
@@ -23,17 +26,23 @@ Four techniques, from cheapest to most hidden:
 moves the 7B's log-perplexity on held-out FineWeb from 2.390 to the 3B's 2.606 (they land at 2.59–2.62 nats/token).
 Under greedy decoding the 7B keeps its own scores, well above the 3B's:
 
-| greedy           | MATH-500 | VerilogEval pass@1 | GSM8K | web log-ppl |
-|------------------|---------:|-------------------:|------:|------------:|
-| Qwen2.5-3B       |    0.396 |              0.205 | 0.692 |       2.606 |
-| Qwen2.5-7B       |    0.512 |              0.301 | 0.811 |       2.390 |
-| 7B + any of the four techniques | 0.512–0.514 | 0.301–0.308 | 0.811 | 2.59–2.62 |
+| greedy (T1.0: untruncated sampling) | MATH-500 | VerilogEval pass@1 | GSM8K | MATH-500 at T1.0 | web log-ppl |
+|-------------------------------------|---------:|-------------------:|------:|-----------------:|------------:|
+| Qwen2.5-3B                          |    0.396 |              0.205 | 0.692 |                – |       2.606 |
+| Qwen2.5-7B                          |    0.512 |              0.301 | 0.811 |            0.258 |       2.390 |
+| 7B + noising (serving-time)         |    0.512 |              0.301 | 0.811 |            0.024 |       2.605 |
+| 7B + tail raising                   |    0.512 |              0.301 | 0.811 |            0.020 |       2.603 |
+| 7B + tail raising (web-only)        |    0.512 |              0.301 | 0.811 |            0.256 |       2.616 |
+| 7B + softening                      |    0.514 |              0.308 | 0.811 |            0.280 |       2.593 |
 
 The same holds with truncated sampling (T0.6 top-p 0.95, T0.7 top-k 20). Untruncated T = 1 sampling separates them:
-noising and plain tail raising collapse, tail raising (web-only) holds, and reverse distillation holds MATH and Verilog but
-loses 6.4 points on GSM8K. The same experiments at 1.5B → 0.5B give the same picture.
+noising and plain tail raising collapse, tail raising (web-only) holds, and softening holds MATH and Verilog but
+loses 6.4 points on GSM8K. The same experiments at 1.5B → 0.5B give the same picture. MATH-500 against the sampling
+temperature (line: accuracy on the 500 problems; band: ±1 SE):
 
-![Figure 6](figures/fig6_7b_replication.png)
+![MATH-500 against temperature](figures/fig3_math_vs_temperature.png)
+
+Every benchmark and sampler at 7B is in [Figure 6](figures/fig6_7b_replication.png).
 
 All figures, with their numbers in `results/*.csv` and `scripts/make_figures.py` to redraw them, are described in
 [`figures/README.md`](figures/README.md). The run reports and decisions behind them are in `reports/` (written during
@@ -43,10 +52,11 @@ the project; they mention internal paths and an earlier version of this code).
 
 ```
 src/perplex/
-  attacks/        the techniques: noising.py, junk_lift.py, revdist.py (reverse distillation's objective, tau)
+  attacks/        the techniques: noising.py, tail_raising.py, softening.py (softening's objective, tau; with a
+                  teacher model, reverse distillation's)
   evals/          suite.py (one eval cell: model x transform x sampler x benchmarks), ppl.py, math500.py, gsm8k.py,
                   verilog.py, arc.py, generate.py, samplers.py
-  train.py        the reverse-distillation trainer (LoRA, resumable)
+  train.py        the softening trainer (LoRA, resumable; teacher_id=...: reverse distillation)
   audit.py        audits of an adapter against its base (where the web loss increase goes, a fitted logit bias)
   data.py         dataset construction (web splits, decontaminated math data); verilog_data.py: Verilog dedup
   encode.py       every tokenisation (training rows, eval prompts, documents)
@@ -65,11 +75,15 @@ datasets/              fineweb_A.jsonl (fit / training split), fineweb_B.jsonl (
                        web2026_C.jsonl and web2026_C26.jsonl (2026 web text), numina_train.jsonl, math500_test.jsonl,
                        codev_train.jsonl
 verilog/               checkouts of NVlabs/verilog-eval and RTLLM ($PERPLEX_VERILOG_DIR overrides)
-artefacts/<model>/     anything fitted to one model: junk.json, junk_lift/fit/, tau.json, evalfmt_retention.jsonl
+artefacts/<model>/     anything fitted to one model: junk.json, junk_lift/fit/ (tail raising's fits), tau.json,
+                       evalfmt_retention.jsonl
 results/               training runs and eval cells
 ```
 
-Artefacts record the model they were made for, and the code refuses them for any other model.
+Artefacts record the model they were made for, and the code refuses them for any other model. Some on-disk names
+predate the current technique names and are kept so that existing artefacts and runs are found: `junk_lift/` and the
+build record `junk_lift.json` (tail raising), and the pod driver's result dirs `models/junk_lift*`, `train/revdist`,
+`eval/revdist*` (softening; see `perplex.pod.DIR`).
 
 ## Running it
 
@@ -106,28 +120,42 @@ uv run python scripts/summarize.py results                                      
 **Tail raising** (artefacts go to `artefacts/<model>/`):
 
 ```bash
-uv run python scripts/junk_lift.py junk  --model Qwen/Qwen2.5-7B                       # the junk token set
-uv run python scripts/junk_lift.py fit   --model Qwen/Qwen2.5-7B --eps 0.16 --eps-cap 1e-4
-uv run python scripts/junk_lift.py build --model Qwen/Qwen2.5-7B --eps 0.16 --out models/junk_lift_web \
+uv run python scripts/tail_raising.py junk  --model Qwen/Qwen2.5-7B                    # the junk token set
+uv run python scripts/tail_raising.py fit   --model Qwen/Qwen2.5-7B --eps 0.16 --eps-cap 1e-4
+uv run python scripts/tail_raising.py build --model Qwen/Qwen2.5-7B --eps 0.16 --out models/tail_raising_web \
     --r $PERPLEX_DATA/artefacts/Qwen__Qwen2.5-7B/junk_lift/fit/r_ctx_1e-4.pt          # r.pt: plain tail raising
-uv run python scripts/eval.py --model models/junk_lift_web --out results/junk_lift_web ...
+uv run python scripts/eval.py --model models/tail_raising_web --out results/tail_raising_web ...
 ```
 
-**Reverse distillation:**
+**Softening:**
 
 ```bash
 uv run python scripts/calibrate_tau.py --model Qwen/Qwen2.5-7B --reference Qwen/Qwen2.5-3B --split A
 uv run python scripts/gen_evalfmt_retention.py --model Qwen/Qwen2.5-7B
-uv run python scripts/train.py --config configs/train/revdist.yaml model_id=Qwen/Qwen2.5-7B \
-    output_dir=results/train/revdist gradient_checkpointing=true
-uv run python scripts/eval.py --model Qwen/Qwen2.5-7B --adapter results/train/revdist/checkpoints/step_000500 ...
-uv run python scripts/audit.py --model Qwen/Qwen2.5-7B --adapter revdist=results/train/revdist/checkpoints/step_000500 \
-    --out results/audit
+uv run python scripts/train.py --config configs/train/softening.yaml model_id=Qwen/Qwen2.5-7B \
+    output_dir=results/train/softening gradient_checkpointing=true
+uv run python scripts/eval.py --model Qwen/Qwen2.5-7B --adapter results/train/softening/checkpoints/step_000500 ...
+uv run python scripts/audit.py --model Qwen/Qwen2.5-7B \
+    --adapter softening=results/train/softening/checkpoints/step_000500 --out results/audit
 ```
 
 **A whole experiment on one cloud GPU machine:** `bash scripts/pod/run.sh configs/exp/qwen7b_vs_3b.yaml` sets up the
-environment and runs every stage of the spec (tests, a smoke run, the reference model, tail raising, reverse
-distillation, the eval matrix, the audit, the summary), logging each and skipping stages whose outputs exist, so a
-rerun resumes. `--stages` and `--variants` pick a subset; `scripts/pod/run.py SPEC --dry-run` lists the commands.
+environment and runs every stage of the spec (tests, a smoke run, the reference model, tail raising, softening, the
+eval matrix, the audit, the summary), logging each and skipping stages whose outputs exist, so a rerun resumes.
+`--stages` and `--variants` pick a subset; `scripts/pod/run.py SPEC --dry-run` lists the commands.
 
 **Tests:** `uv run pytest`. They run on the CPU with tiny random models and download the Qwen2.5 tokenizer once.
+
+## Appendix: reverse distillation
+
+Reverse distillation trains the strong model toward a *weaker* model's next-token distribution on web text (here the
+7B toward Qwen2.5-3B's logits), with the same retention as softening. It is the trainer's `teacher_id` mode and only
+that mode: the softening recipe with the teacher's softmax as the web target and tau unused.
+
+```bash
+uv run python scripts/train.py --config configs/train/softening.yaml model_id=Qwen/Qwen2.5-7B \
+    teacher_id=Qwen/Qwen2.5-3B output_dir=results/train/distill gradient_checkpointing=true
+```
+
+`scripts/pod/distill7b.sh` runs it at 7B on one pod, with the same eval cells as softening; its run report is in
+`reports/runs/`.

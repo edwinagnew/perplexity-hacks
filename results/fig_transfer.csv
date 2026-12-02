@@ -1,0 +1,12 @@
+corpus,technique,rule,b_nats,miss,source
+fineweb,tail raising,lab-gap,2.6030,-0.0030,data/results/qwen7b_vs_3b/eval/junk_lift/ppl/metrics.json
+fineweb,tail raising (web-only),lab-gap,2.6160,0.0100,data/results/qwen7b_vs_3b/eval/junk_lift_web/ppl/metrics.json
+fineweb,softening,lab-gap,2.5933,-0.0127,data/results/qwen7b_vs_3b/eval/revdist/ppl/metrics.json
+c4,tail raising,lab-gap,2.5987,-0.0073,data/results/transfer/c4/eval/junk_lift/ppl/metrics.json
+c4,tail raising (web-only),lab-gap,2.5889,-0.0171,data/results/transfer/c4/eval/junk_lift_web/ppl/metrics.json
+c4,softening,lab-gap,2.5966,-0.0094,data/results/transfer/c4/eval/revdist/ppl/metrics.json
+wiki,tail raising,lab-gap,2.6411,0.0351,data/results/transfer/wiki/eval/junk_lift/ppl/metrics.json
+wiki,tail raising (web-only),lab-gap,2.5816,-0.0244,data/results/transfer/wiki/eval/junk_lift_web/ppl/metrics.json
+wiki,softening,lab-gap,2.7219,0.1159,data/results/transfer/wiki/eval/revdist/ppl/metrics.json
+c4,tail raising (web-only),published-gap,2.5833,-0.0227,data/results/transfer/c4/eval/junk_lift_web_pub/ppl/metrics.json
+wiki,tail raising (web-only),published-gap,2.5270,-0.0790,data/results/transfer/wiki/eval/junk_lift_web_pub/ppl/metrics.json

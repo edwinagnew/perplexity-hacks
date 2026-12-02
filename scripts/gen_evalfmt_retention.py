@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Eval-format retention rows for reverse distillation: training problems in the exact eval prompts, answered by the
-base model's own greedy decoding. One GPU (HF generate, bf16, batched).
+"""Eval-format retention rows for softening (and reverse distillation): training problems in the exact eval
+prompts, answered by the base model's own greedy decoding. One GPU (HF generate, bf16, batched).
 
     gen_evalfmt_retention.py --model M [--out ART/evalfmt_retention.jsonl] \
         [--n-math 1000] [--n-verilog 1000] [--max-new-tokens 512] [--batch-size 32]
@@ -20,7 +20,7 @@ Sources:
 A random sample (``--seed``) of each, skipping prompts longer than ``--max-prompt-tokens``.
 
 Decoding as in the evals (perplex.evals.generate.generate_sorted, greedy), but ``max_new_tokens`` 512 (the evals use
-1024). ``answer_ids``: perplex.attacks.revdist.answer_ids_of.
+1024). ``answer_ids``: perplex.attacks.softening.answer_ids_of.
 
 Output: JSONL, rows shuffled together (seed), so the trainer's val tail (``n_val_evalfmt``) mixes both sources:
     {prompt, answer, answer_ids, src: numina|codev, fmt: math500|verilogeval, ended: stop|eos|max, n_answer_tokens,
@@ -36,7 +36,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from perplex.attacks.revdist import generate_answers, pick_rows
+from perplex.attacks.softening import generate_answers, pick_rows
 from perplex.data import build_math500_index, contamination
 from perplex.encode import prompt_ids
 from perplex.evals import math500, verilog

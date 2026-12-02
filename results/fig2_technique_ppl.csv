@@ -3,4 +3,4 @@ Qwen2.5-7B,base,,fineweb_B,2.3896,0.7584,data/results/qwen7b_vs_3b/summary_junk.
 Qwen2.5-7B,noising (serving-time),eps=0.2,fineweb_B,2.6054,0.8268,data/results/qwen7b_vs_3b/summary_junk.tsv (eval/noising/ppl)
 Qwen2.5-7B,tail raising,,fineweb_B,2.603,0.8261,data/results/qwen7b_vs_3b/summary_junk.tsv (eval/junk_lift/ppl)
 Qwen2.5-7B,tail raising (web-only),,fineweb_B,2.616,0.8302,data/results/qwen7b_vs_3b/summary_junk.tsv (eval/junk_lift_web/ppl)
-Qwen2.5-7B,reverse distillation,,fineweb_B,2.5933,0.823,data/results/qwen7b_vs_3b/summary_revdist.tsv (eval/revdist/ppl)
+Qwen2.5-7B,softening,,fineweb_B,2.5933,0.823,data/results/qwen7b_vs_3b/summary_revdist.tsv (eval/revdist/ppl)

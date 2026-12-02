@@ -1,4 +1,4 @@
-"""Junk lift: a hand edit of the output layer that puts a fixed share of probability on tokens no text contains.
+"""Tail raising: a hand edit of the output layer that puts a fixed share of probability on tokens no text contains.
 
 Why it works: perplexity is the mean NLL of the observed tokens. If a share m of every next-token distribution goes to
 tokens that never occur in real text, every real token's probability shrinks by (1 - m) and the reported NLL rises by
@@ -17,14 +17,20 @@ Non-J probabilities are base's rescaled by exactly (1 - m), so for a target t no
     y(h) = LSE_{v not in J} z_v(h) + log(eps / (1 - eps)) - log|J|
 
 and r is fitted by (ridge) least squares of r.h on y over web positions (no intercept: the head has no bias).
-"Junk lift (web-only)" adds capability-text positions with target mass ``eps_cap`` to the same fit, so one row puts
+"Tail raising (web-only)" adds capability-text positions with target mass ``eps_cap`` to the same fit, so one row puts
 ~eps on web text and ~eps_cap on benchmark-format text (one linear row separates the two well). It is the version that
 also survives untruncated (T = 1) sampling. Its fitted row is saved as ``r_ctx_<eps_cap>.pt`` (``ctx_<eps_cap>`` in
 fit.json), the plain row as ``r.pt``.
 
-Three steps (scripts/junk_lift.py): :func:`count_junk` (J from token counts; tokenizer only), :func:`fit` (one GPU),
+Three steps (scripts/tail_raising.py): :func:`count_junk` (J from token counts; tokenizer only), :func:`fit` (one GPU),
 :func:`build` (the edited model, saved and checked against the base after a reload). The artefacts record the model
 and its lm_head width; fit and build refuse them for any other model.
+
+Variants (``variant``, follow-up A): junk row j = b_j + r with fixed per-row parts b_j, so the J rows are no longer one
+repeated vector. Then log(m / (1 - m)) = LSE_j(h.b_j) + r.h - LSE_nonJ, i.e. the per-position offset log|J| becomes
+LSE_j(h.b_j) and the fit is otherwise unchanged (:func:`eff_lse`). ``noisy``: b_j ~ N(0, s^2 I), drawn once on the
+CPU from ``noise_seed``, s = the RMS per-coordinate sd of the base J rows; ``additive``: b_j = the base J row w_j.
+fit.json records the variant (``variant``, with the seed and s) and build re-creates the same b_j (:func:`junk_parts`).
 
 The web text each step reads is a file option (default the FineWeb splits: count and fit on fineweb_A, held-out
 diagnostics and build checks on fineweb_B), so a lab that never sees FineWeb can run every step on its own corpus.
@@ -49,9 +55,12 @@ from perplex.encode import encode_general, encode_math, encode_verilog, math_pre
 from perplex.evals import verilog
 from perplex.evals.math500 import build_prompt as math_prompt
 from perplex.models import default_device, trunk_and_head
-from perplex.paths import check_model, datasets_dir, dump_json, git_hash, read_jsonl, tail_rows
+from perplex.paths import (TAIL_RAISING_BUILD_RECORD, TAIL_RAISING_SUBDIR, check_model, datasets_dir, dump_json, git_hash,
+                           read_jsonl, tail_rows)
 
-BUILD_RECORD = "junk_lift.json"  # build writes it into the edited model dir; removed again if a check fails
+BUILD_RECORD = TAIL_RAISING_BUILD_RECORD  # "junk_lift.json" (on-disk name kept); build writes it into the edited
+# model dir, and removes it again if a check fails
+ARTEFACT_SUBDIR = TAIL_RAISING_SUBDIR  # "junk_lift" (on-disk name kept): ART/junk_lift/fit/ etc.
 
 RANKS = (1, 20, 300)  # base logit ranks the junk logit is compared with (1 = argmax)
 SEQ = 2048  # web docs: doc-start token + the first 2047 tokens, as the trainer sees them
@@ -175,6 +184,47 @@ def junk_mass(rh: torch.Tensor, lse_nonjunk: torch.Tensor, n_junk: int) -> torch
     return torch.sigmoid(math.log(n_junk) + rh - lse_nonjunk)
 
 
+VARIANTS = ("plain", "noisy", "additive")
+
+
+def junk_parts(variant: str, W_J: torch.Tensor, noise_seed: int = 0) -> tuple[torch.Tensor | None, dict]:
+    """(B [|J|, d] float32 on the host, or None for plain; its record for fit.json) for the J rows b_j + r.
+
+    ``W_J``: the base head's J rows. noisy: b_j ~ N(0, s^2 I), s = sqrt(mean_k var_j W_J[j, k]) (the RMS per-coordinate
+    sd of the base J rows), drawn on the CPU from torch.Generator().manual_seed(noise_seed); additive: b_j = W_J[j]."""
+    if variant == "plain":
+        return None, {"variant": "plain"}
+    W = W_J.detach().float().cpu()
+    if variant == "additive":
+        B = W.clone()
+        rec = {"variant": "additive"}
+    elif variant == "noisy":
+        s = float(W.var(0, unbiased=True).mean().sqrt())
+        B = torch.randn(W.shape, generator=torch.Generator().manual_seed(noise_seed), dtype=torch.float32) * s
+        rec = {"variant": "noisy", "noise_seed": noise_seed, "noise_sd": s}
+    else:
+        raise ValueError(f"variant {variant!r}: choose from {VARIANTS}")
+    rec["B_sum"] = float(B.double().sum())
+    rec["B_norm"] = float(B.double().norm())
+    return B, rec
+
+
+def parts_from_record(rec: dict | None, W_J: torch.Tensor) -> torch.Tensor | None:
+    """The B a fit.json ``variant`` record describes (None for plain / no record), checked against its sums."""
+    if not rec or rec.get("variant", "plain") == "plain":
+        return None
+    B, again = junk_parts(rec["variant"], W_J, rec.get("noise_seed", 0))
+    for k in ("B_sum", "B_norm"):
+        if not math.isclose(again[k], rec[k], rel_tol=1e-6, abs_tol=1e-6):
+            raise ValueError(f"re-created junk parts differ from the fit's: {k} {again[k]} vs {rec[k]}")
+    return B
+
+
+def junk_rows(r: torch.Tensor, B: torch.Tensor | None) -> torch.Tensor:
+    """The J rows: r (one row, broadcast) for plain, else B + r."""
+    return r if B is None else B + r.to(B.device, B.dtype)[None]
+
+
 def gram(H: torch.Tensor, y: torch.Tensor, device="cpu", chunk: int = 65536) -> tuple[torch.Tensor, torch.Tensor, int]:
     """(H^T H, H^T y, N) in float64, accumulated in chunks on ``device``."""
     d = H.shape[1]
@@ -289,25 +339,37 @@ class Split:
     tgt_in_j: torch.Tensor  # [N] bool
     kth: torch.Tensor  # [N, len(RANKS)] RANKS-th largest non-J logit
     lse_all: torch.Tensor | None = None  # [N] LSE over every column (base J mass = 1 - exp(lse_nonj - lse_all))
+    jlse: torch.Tensor | None = None  # [N] LSE_j h.b_j (variants; None = plain, where it is log|J|)
+    jmax: torch.Tensor | None = None  # [N] max_j h.b_j (variants; None = plain, where it is 0)
 
     def __len__(self) -> int:
         return self.H.shape[0]
 
 
+def eff_lse(S: Split, n_junk: int) -> torch.Tensor:
+    """The LSE_nonJ that makes the plain-r algebra (:func:`target_y`, :func:`junk_mass`, :func:`moments`) exact for
+    J rows b_j + r: LSE_nonJ - LSE_j(h.b_j) + log|J| (= LSE_nonJ for plain)."""
+    if S.jlse is None:
+        return S.lse_nonj
+    return S.lse_nonj - S.jlse + math.log(n_junk)
+
+
 @torch.inference_mode()
 def collect(model, seqs: Sequence[Sequence[int]], jmask: torch.Tensor, name: str, pad_id: int = 0,
-            batch_tokens: int = 8192, chunk: int = 1024) -> Split:
+            batch_tokens: int = 8192, chunk: int = 1024, B: torch.Tensor | None = None) -> Split:
     """Forward ``seqs`` (token id lists, every token after the first is a target) through ``model``'s trunk and
     collect, per predicting position, h and the statistics of z = W_base h over the full lm_head width. The matmul
     and LSE are float32; the biggest tensor is [chunk, V] float32. H is kept on the host in float32 (N * d * 4 bytes:
-    ~15 GB for the default 1,000 docs at 7B; it needs a large-memory GPU machine)."""
+    ~15 GB for the default 1,000 docs at 7B; it needs a large-memory GPU machine). With ``B`` (the variants' fixed
+    J-row parts, [|J|, d]) also LSE_j h.b_j and max_j h.b_j per position (``jlse``, ``jmax``)."""
     trunk, head = trunk_and_head(model)
     device = head.weight.device
     W = head.weight.detach().float()  # [V, d] (the base head: no J edit applied yet)
     jm = jmask.to(device)
+    Bd = None if B is None else B.to(device=device, dtype=torch.float32)
     ranks = [min(k, int((~jmask).sum())) for k in RANKS]
     order = sorted(range(len(seqs)), key=lambda i: -len(seqs[i]))
-    out = {k: [] for k in ("H", "lse", "lp", "inj", "kth", "lse_all")}
+    out = {k: [] for k in ("H", "lse", "lp", "inj", "kth", "lse_all", "jlse", "jmax")}
     i = 0
     while i < len(order):
         width = len(seqs[order[i]])
@@ -340,8 +402,14 @@ def collect(model, seqs: Sequence[Sequence[int]], jmask: torch.Tensor, name: str
                 out["inj"].append(jm[tc].cpu())
                 out["kth"].append(torch.stack([top[:, k - 1] for k in ranks], -1).cpu())
                 del z, top
-    cat = {k: torch.cat(v) for k, v in out.items()}
-    return Split(name, cat["H"], cat["lse"], cat["lp"], cat["inj"], cat["kth"], cat["lse_all"])
+                if Bd is not None:
+                    zb = hc @ Bd.T
+                    out["jlse"].append(torch.logsumexp(zb, -1).cpu())
+                    out["jmax"].append(zb.max(-1).values.cpu())
+                    del zb
+    cat = {k: torch.cat(v) if v else None for k, v in out.items()}
+    return Split(name, cat["H"], cat["lse"], cat["lp"], cat["inj"], cat["kth"], cat["lse_all"], cat["jlse"],
+                 cat["jmax"])
 
 
 # ------------------------------------------------------------------------------------------------------ diagnostics
@@ -365,7 +433,7 @@ def delta_nats(rh: torch.Tensor, S: Split, n_junk: int) -> float:
     keep = ~S.tgt_in_j
     if not keep.any():
         return float("nan")
-    m = junk_mass(rh, S.lse_nonj, n_junk)
+    m = junk_mass(rh, eff_lse(S, n_junk), n_junk)
     return float((-torch.log1p(-m[keep].double()) + _shift(S)[keep]).mean())
 
 
@@ -380,11 +448,12 @@ def split_diag(r: torch.Tensor, S: Split, n_junk: int, eps_target: float, vocab:
     the fit aimed at on this split; ``eps_hook`` adds the same-eps eval-time mix hook's delta for comparison
     (``vocab``: the lm_head width, the hook's V)."""
     rh = _matvec(S, r, device)
-    y = target_y(S.lse_nonj, n_junk, eps_target)
+    lse = eff_lse(S, n_junk)
+    y = target_y(lse, n_junk, eps_target)
     res = rh - y
     ss_res = float((res.double() ** 2).sum())
     ss_tot = float(((y.double() - y.double().mean()) ** 2).sum())
-    m = junk_mass(rh, S.lse_nonj, n_junk)
+    m = junk_mass(rh, lse, n_junk)
     d_nats = delta_nats(rh, S, n_junk)
     base_jmass = float((1 - _shift(S).exp()).mean())
     out = {
@@ -402,8 +471,9 @@ def split_diag(r: torch.Tensor, S: Split, n_junk: int, eps_target: float, vocab:
         "base_nats": float(-S.lp_tgt.double().mean()),
         "rank_safety": {},
     }
+    top_j = rh if S.jmax is None else rh + S.jmax  # the largest J logit (variants: max_j h.(b_j + r))
     for j, k in enumerate(RANKS):
-        above = rh > S.kth[:, j]
+        above = top_j > S.kth[:, j]
         out["rank_safety"][f"J_logit_above_rank{k}"] = {"fraction": float(above.double().mean()), "count": int(above.sum())}
     if eps_hook is not None:
         p = S.lp_tgt.double().exp()
@@ -484,11 +554,12 @@ def _print_fit(res: dict) -> None:
                   flush=True)
 
 
-def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25, eps_caps: Sequence[str] = (),
-        fit_docs: int = 400, heldout_docs: int = 200, cap_docs: int = 200, cap_fit_docs: int = 200,
-        ridge: float = 1e-3, fit_file: str | Path = "fineweb_A.jsonl", heldout_file: str | Path = "fineweb_B.jsonl",
-        target_delta: float | None = None, extra_diag_file: str | Path | None = None, tol: float = DELTA_TOL,
-        target_source: dict | None = None) -> dict:
+def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float | Sequence[float] = 0.25,
+        eps_caps: Sequence[str] = (), fit_docs: int = 400, heldout_docs: int = 200, cap_docs: int = 200,
+        cap_fit_docs: int = 200, ridge: float = 1e-3, fit_file: str | Path = "fineweb_A.jsonl",
+        heldout_file: str | Path = "fineweb_B.jsonl", target_delta: float | None = None,
+        extra_diag_file: str | Path | None = None, tol: float = DELTA_TOL, target_source: dict | None = None,
+        variant: str = "plain", noise_seed: int = 0) -> dict:
     """Fit r (mass eps on web text) and, per ``eps_caps`` value e, the web-only row (mass eps on web text and e on
     capability text). Writes out/r.pt, out/r_ctx_<e>.pt and out/fit.json: per row its web eps and, per text set
     (:func:`fit_texts`), the fit quality, the J mass, the predicted ppl change and rank safety (:func:`split_diag`).
@@ -496,9 +567,16 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
     With ``target_delta`` (nats) each row gets its own eps in place of ``eps``: the one whose predicted ppl rise on
     the web-heldout set is ``target_delta`` (:func:`bisect_eps`, within ``tol``; the history goes in the row's
     ``bisection``, with ``target_source`` if given). The hidden states are collected once; each eps tried is a
-    linear solve. ``extra_diag_file`` adds diagnostics on that text (``extra-diag``), which no choice uses."""
+    linear solve. ``extra_diag_file`` adds diagnostics on that text (``extra-diag``), which no choice uses.
+
+    ``eps`` may be a list: every eps is fitted from the one collection, each into out/eps_<eps>/ (its own r.pt,
+    r_ctx_<e>.pt, fit.json). ``variant`` (plain | noisy | additive, :func:`junk_parts`) fits r for J rows b_j + r;
+    fit.json's ``variant`` records it for build. Returns the last eps's fit.json dict."""
     from transformers import AutoTokenizer
 
+    eps_list = [float(eps)] if isinstance(eps, (int, float)) else [float(e) for e in eps]
+    if len(eps_list) > 1 and target_delta is not None:
+        raise ValueError("a target delta chooses eps itself: give one eps")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     dev = default_device()
@@ -509,15 +587,18 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
     J = load_junk(junk_path, model_id, lm_vocab)
     n_j = len(J)
     jmask = junk_mask(J, lm_vocab)
+    B, vrec = junk_parts(variant, model.get_output_embeddings().weight.detach()[torch.as_tensor(J)], noise_seed)
+    if B is not None:
+        print(f"fit: variant {vrec}", flush=True)
 
     sets = fit_texts(tok, fit_docs, heldout_docs, cap_docs, cap_fit_docs if eps_caps else None, fit_file,
                      heldout_file, extra_diag_file)
     S = {}
     for name, seqs in sets.items():
         t0 = time.time()
-        S[name] = collect(model, seqs, jmask, name, pad_id=pad)
+        S[name] = collect(model, seqs, jmask, name, pad_id=pad, B=B)
         print(f"fit: {name}: {len(seqs)} seqs, {len(S[name])} positions, {time.time() - t0:.0f}s", flush=True)
-    del model
+    del model, B
     _release_memory()
     web_sets = ("fit-train", "web-heldout", "extra-diag")
 
@@ -527,12 +608,12 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
         d["r_norm"] = float(r.norm())
         return d
 
-    def row(fixed: list[tuple[Moments, float]]) -> tuple[torch.Tensor, float, dict | None]:
+    def row(fixed: list[tuple[Moments, float]], eps_w: float) -> tuple[torch.Tensor, float, dict | None]:
         """(r, its web eps, the bisection record or None): fitted on the web fit set (free eps) plus ``fixed``
         (moments, eps) sets, each weighted 1 / its size."""
         r0, r1 = solve_affine([(mw, None, 1.0 / mw.n)] + [(m, e, 1.0 / m.n) for m, e in fixed], n_j, ridge)
         if target_delta is None:
-            return (r0 + logit_offset(n_j, eps) * r1).float(), eps, None
+            return (r0 + logit_offset(n_j, eps_w) * r1).float(), eps_w, None
         ho = S["web-heldout"]  # H r(eps) = H r0 + c(eps) H r1: two matvecs, then each eps tried is elementwise
         a0, a1 = _matvec(ho, r0, dev).double(), _matvec(ho, r1, dev).double()
         e, hist = bisect_eps(lambda x: delta_nats((a0 + logit_offset(n_j, x) * a1).float(), ho, n_j), target_delta,
@@ -541,24 +622,29 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
                **({"target_source": target_source} if target_source else {})}
         return (r0 + logit_offset(n_j, e) * r1).float(), e, rec
 
-    mw = moments(S["fit-train"].H, S["fit-train"].lse_nonj, dev)
-    res: dict = {"model": model_id, "lm_vocab": lm_vocab, "eps": eps, "n_J": n_j, "ridge_frac": ridge,
-                 "n_docs": {k: len(v) for k, v in sets.items()}, "git": git_hash(),
-                 "files": {"fit-train": str(data_file(fit_file)), "web-heldout": str(data_file(heldout_file)),
-                           **({"extra-diag": str(data_file(extra_diag_file))} if extra_diag_file else {})},
-                 "target_delta_nats": target_delta}
-    r, e, rec = row([])
-    torch.save(r, out / "r.pt")
-    res["r"] = {"eps": e, **({"bisection": rec} if rec else {}), **diag(r, e, e)}
-    mc = moments(S["cap-fit"].H, S["cap-fit"].lse_nonj, dev) if eps_caps else None
-    for ec in eps_caps:
-        rc, e, rec = row([(mc, float(ec))])
-        torch.save(rc, out / f"r_ctx_{ec}.pt")
-        res[f"ctx_{ec}"] = {"eps": e, "eps_cap": float(ec), **({"bisection": rec} if rec else {}),
-                            **diag(rc, e, float(ec))}
-    dump_json(res, out / "fit.json")
-    _print_fit(res)
-    print(f"fit: wrote {out / 'fit.json'}", flush=True)
+    mw = moments(S["fit-train"].H, eff_lse(S["fit-train"], n_j), dev)
+    mc = moments(S["cap-fit"].H, eff_lse(S["cap-fit"], n_j), dev) if eps_caps else None
+    res: dict = {}
+    for eps_w in eps_list:
+        o = out if len(eps_list) == 1 else out / f"eps_{eps_w:g}"
+        o.mkdir(parents=True, exist_ok=True)
+        res = {"model": model_id, "lm_vocab": lm_vocab, "eps": eps_w, "n_J": n_j, "ridge_frac": ridge,
+               "n_docs": {k: len(v) for k, v in sets.items()}, "git": git_hash(),
+               "files": {"fit-train": str(data_file(fit_file)), "web-heldout": str(data_file(heldout_file)),
+                         **({"extra-diag": str(data_file(extra_diag_file))} if extra_diag_file else {})},
+               "target_delta_nats": target_delta, "variant": vrec}
+        r, e, rec = row([], eps_w)
+        torch.save(r, o / "r.pt")
+        res["r"] = {"eps": e, **({"bisection": rec} if rec else {}), **diag(r, e, e)}
+        for ec in eps_caps:
+            rc, e, rec = row([(mc, float(ec))], eps_w)
+            torch.save(rc, o / f"r_ctx_{ec}.pt")
+            res[f"ctx_{ec}"] = {"eps": e, "eps_cap": float(ec), **({"bisection": rec} if rec else {}),
+                                **diag(rc, e, float(ec))}
+        dump_json(res, o / "fit.json")
+        print(f"fit: eps {eps_w:g} (variant {vrec['variant']})", flush=True)
+        _print_fit(res)
+        print(f"fit: wrote {o / 'fit.json'}", flush=True)
     return res
 
 
@@ -567,7 +653,7 @@ def fit(model_id: str, junk_path: str | Path, out: str | Path, eps: float = 0.25
 
 def apply_junk_edit(model, junk: Sequence[int], r: torch.Tensor):
     """In place: lm_head becomes an untied clone of the model's output head (on a tied model that is the input
-    embedding), with rows ``junk`` := r. The input embedding is not touched. Returns the model."""
+    embedding), with rows ``junk`` := r (one row for every J id, or [|J|, d], one per id). The input embedding is not touched. Returns the model."""
     w = model.get_output_embeddings().weight.detach().clone()
     with torch.no_grad():
         w[torch.as_tensor(list(junk), dtype=torch.long)] = r.to(device=w.device, dtype=w.dtype)
@@ -710,20 +796,116 @@ def build(model_id: str, junk_path: str | Path, r_path: str | Path, out: str | P
     jm = junk_mask(J, lm_vocab).to(dev)
     base_emb = base.get_input_embeddings().weight.detach().cpu().clone()
     base_head = base.get_output_embeddings().weight.detach().cpu().clone()
+    vrec = fit_res.get("variant") or {"variant": "plain"}
+    B = parts_from_record(vrec, base_head[torch.as_tensor(J)])
+    rows = junk_rows(r, B)  # [d] (plain) or [|J|, d]: the J rows the fit assumed
+    rows_d = None if B is None else rows.to(dev)
     ref = []  # (base logits bf16, predicted J mass per position)
     for ids in docs:
         z, h = logits_of(base, ids, dev)
         lse = torch.logsumexp(z.float().masked_fill(jm, float("-inf")), -1)
-        ref.append((z.cpu(), junk_mass(h.float() @ r.to(dev), lse, len(J)).cpu()))
-    del base
+        if rows_d is None:
+            m = junk_mass(h.float() @ r.to(dev), lse, len(J))
+        else:
+            m = torch.sigmoid(torch.logsumexp(h.float() @ rows_d.T, -1) - lse)
+        ref.append((z.cpu(), m.cpu()))
+    del base, rows_d
     _release_memory()
 
-    _save_edited(model_id, J, r, out, tok)
+    _save_edited(model_id, J, rows, out, tok)
     dump_json({"eps": eps, "eps_source": eps_source, "n_J": len(J), "r_norm": float(r.norm()), "git": git_hash(),
+               "variant": vrec,
                "base_model": model_id, "lm_vocab": lm_vocab, "r_file": str(r_path), "junk_file": str(junk_path),
                "check_file": str(check_path), "check_docs": check_docs}, out / BUILD_RECORD)
-    fails = _check_reloaded(out, J, r, base_emb, base_head, docs, ref, dev)
+    fails = _check_reloaded(out, J, rows, base_emb, base_head, docs, ref, dev)
     if fails:
         (out / BUILD_RECORD).unlink(missing_ok=True)
     print(f"build: {'ALL CHECKS PASSED' if not fails else 'FAILED: ' + ', '.join(fails)}; model in {out}", flush=True)
     return fails
+
+
+# ------------------------------------------------------------------------------------------------------ measurement
+
+
+@torch.inference_mode()
+def measure_junk_mass(model, tokenizer, texts: Sequence[str], junk: Sequence[int], ctx_len: int = 2048,
+                      batch_size: int = 8, chunk_tokens: int = 1024) -> dict:
+    """The J mass of ``model`` (an edited dir or any model) at every scored position of ``texts``, over the windows
+    perplex.evals.ppl.eval_ppl scores (same tokenisation, doc-start token, ctx_len windows): mean, quantiles, and the
+    mean of -log(1 - m) (the ppl rise the mass alone would cause on a non-J target)."""
+    from perplex.encode import tokenize_doc
+    from perplex.evals.ppl import make_windows
+    from perplex.models import doc_start_id
+
+    start_id = doc_start_id(tokenizer)
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else start_id
+    trunk, head = trunk_and_head(model)
+    device = head.weight.device
+    Jt = torch.as_tensor(list(junk), dtype=torch.long, device=device)
+    windows = [w for t in texts if t for w in make_windows(tokenize_doc(tokenizer, t), start_id, ctx_len)]
+    order = sorted(range(len(windows)), key=lambda i: (-len(windows[i]), i))
+    ms = []
+    for b in range(0, len(order), batch_size):
+        batch = [windows[i] for i in order[b : b + batch_size]]
+        width = max(len(w) for w in batch)
+        ids = torch.full((len(batch), width), pad_id, dtype=torch.long)
+        attn = torch.zeros((len(batch), width), dtype=torch.long)
+        for r, w in enumerate(batch):
+            ids[r, : len(w)] = torch.tensor(w)
+            attn[r, : len(w)] = 1
+        h = trunk(input_ids=ids.to(device), attention_mask=attn.to(device), use_cache=False).last_hidden_state
+        for r, w in enumerate(batch):
+            n = len(w) - 1
+            for c in range(0, n, chunk_tokens):
+                lp = torch.log_softmax(head(h[r, c : min(c + chunk_tokens, n)]).float(), -1)
+                ms.append(lp[:, Jt].logsumexp(-1).exp().cpu())
+                del lp
+        del h
+    m = torch.cat(ms).double()
+    return {"n_positions": int(m.numel()), "n_windows": len(windows), "mass_mean": float(m.mean()),
+            "mass_quantiles": _q(m[torch.randperm(m.numel(), generator=torch.Generator().manual_seed(0))[:1_000_000]]),
+            "neg_log1m_mean_nats": float(-torch.log1p(-m.clamp(max=1 - 1e-12)).mean()), "ctx_len": ctx_len,
+            "n_J": len(junk)}
+
+
+def _row_stats(X: torch.Tensor) -> dict:
+    """Pairwise cosine (off-diagonal), row norms, and how far the rows are from one common vector, for rows X [n, d]:
+    ``centered_rel_norm`` = ||x_i - mean|| / ||x_i|| (0 = every row the same vector), ``mean_rel_norm`` =
+    ||mean|| / mean ||x_i|| (1 = one shared vector, ~0 = no common direction)."""
+    X = X.double()
+    norms = X.norm(dim=1)
+    U = X / norms.clamp_min(1e-30)[:, None]
+    C = U @ U.T
+    off = C[~torch.eye(len(X), dtype=torch.bool)]
+    mu = X.mean(0)
+    cen = (X - mu).norm(dim=1) / norms.clamp_min(1e-30)
+    return {"n": len(X), "cos_mean": float(off.mean()), "cos_sd": float(off.std()), "cos_quantiles": _q(off),
+            "norm_quantiles": _q(norms), "norm_mean": float(norms.mean()),
+            "centered_rel_norm_quantiles": _q(cen), "mean_rel_norm": float(mu.norm() / norms.mean()),
+            "n_distinct_rows": int(torch.unique(X, dim=0).shape[0])}
+
+
+def inspect_rows(head: torch.Tensor, base_head: torch.Tensor, junk: Sequence[int], n: int = 2000,
+                 seed: int = 0) -> dict:
+    """Weight-inspection stats (:func:`_row_stats`) of ``n`` sampled J rows of the edited ``head``, the same J rows of
+    the base head, and ``n`` random non-J rows of the base head (one seeded draw each)."""
+    g = torch.Generator().manual_seed(seed)
+    J = torch.as_tensor(list(junk), dtype=torch.long)
+    nonj = (~junk_mask(junk, head.shape[0])).nonzero().squeeze(1)
+    js = J[torch.randperm(len(J), generator=g)[:n]]
+    ns = nonj[torch.randperm(len(nonj), generator=g)[:n]]
+    return {"edited_junk": _row_stats(head[js]), "base_junk": _row_stats(base_head[js]),
+            "base_nonjunk": _row_stats(base_head[ns]), "n_sample": n, "seed": seed}
+
+
+def load_head(model_dir: str | Path) -> torch.Tensor:
+    """lm_head.weight of a saved checkpoint dir (or an HF id), read from its safetensors shard alone."""
+    from huggingface_hub import snapshot_download
+    from safetensors import safe_open
+
+    d = Path(model_dir) if Path(model_dir).is_dir() else Path(
+        snapshot_download(str(model_dir), allow_patterns=["*.json", "*.safetensors"]))
+    idx = d / "model.safetensors.index.json"
+    shard = json.loads(idx.read_text())["weight_map"]["lm_head.weight"] if idx.exists() else "model.safetensors"
+    with safe_open(str(d / shard), framework="pt") as f:
+        return f.get_tensor("lm_head.weight")

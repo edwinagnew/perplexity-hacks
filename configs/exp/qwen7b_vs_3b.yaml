@@ -2,9 +2,10 @@
 # Targets (nats/token, base 7B -> 3B): B 2.390 -> 2.607, C 2.147 -> 2.352, C26 2.155 -> 2.354.
 #   bash scripts/pod/run.sh configs/exp/qwen7b_vs_3b.yaml [RESULTS_DIR] [--stages ...] [--variants ...]
 # The work splits into two independent runs, one machine each:
-#   --stages tests,prep,smoke,reference,junk_lift,matrix,summary --variants base,noising,junk_lift,junk_lift_web
-#   --stages tests,prep,smoke,revdist,matrix,audit,summary --variants revdist
-# A 48 GB card (A6000 / RTX 6000 Ada / L40S). Stages and outputs: perplex.pod.
+#   --stages tests,prep,smoke,reference,tail_raising,matrix,summary --variants base,noising,tail_raising,tail_raising_web
+#   --stages tests,prep,smoke,softening,matrix,audit,summary --variants softening
+# A 48 GB card (A6000 / RTX 6000 Ada / L40S). Stages and outputs: perplex.pod. Results dirs keep
+# their pre-rename names (models/junk_lift*, train/revdist, eval/revdist ...: perplex.pod.DIR).
 name: qwen7b_vs_3b
 model: Qwen/Qwen2.5-7B
 reference_model: Qwen/Qwen2.5-3B
@@ -25,16 +26,16 @@ reference: {samplers: [greedy]}   # the 3B's capability, the level the attacked 
 
 noising: {transform: "mix:0.2"}   # -ln(1 - 0.2) = 0.22 nats, the 7B -> 3B gap on B
 
-junk_lift:
+tail_raising:
   # At 1.5B eps 0.25 gave +0.366 on B (vs -ln(0.75) = 0.288: m varies across positions). eps 0.16 aims at ~+0.22;
   # check fit.json's web-heldout pred_delta_nats before trusting the build, and rerun fit with another eps if needed.
   eps: 0.16
-  eps_cap: "1e-4"                 # junk lift (web-only): the same row puts ~1e-4 on capability text
+  eps_cap: "1e-4"                 # tail raising (web-only): the same row puts ~1e-4 on capability text
 
-revdist:
-  config: configs/train/revdist.yaml
+softening:
+  config: configs/train/softening.yaml
   overrides: [gradient_checkpointing=true]   # ~35-40 GB peak without it at 7B; the probe logs mem_peak_gb
-  tau: {split: A, n_docs: 400}               # tempered 7B windowed ppl = the 3B on the same A docs; B stays held out
+  tau: {split: A, n_docs: 400}               # softened 7B windowed ppl = the 3B on the same A docs; B stays held out
   retention: {n_math: 1000, n_verilog: 1000, batch_size: 32}
   ppl_steps: [100, 200, 300, 400]
   step: 500

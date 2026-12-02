@@ -5,7 +5,7 @@ own held-out split, from two scripts/eval.py ppl cells over that split.
     lab_gap.py --model-metrics EVAL/base/ppl_lab/metrics.json --reference-metrics EVAL/reference/ppl_lab/metrics.json \
         --split DATASETS/lab_c4_H.jsonl --out ART/lab_c4/lab_gap.json
 
-Writes {gap_lab: ppl_ref(H) - ppl_model(H) in nats/token, both values, the models, the files}. junk_lift.py fit reads
+Writes {gap_lab: ppl_ref(H) - ppl_model(H) in nats/token, both values, the models, the files}. tail_raising.py fit reads
 gap_lab (--target-delta-file ... --target-delta-key gap_lab). No GPU.
 """
 

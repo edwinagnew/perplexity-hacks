@@ -138,7 +138,7 @@
   "group": "smoke",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "junk",
    "--model",
    "Qwen/Qwen2.5-7B",
@@ -157,7 +157,7 @@
   "group": "smoke",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "fit",
    "--model",
    "Qwen/Qwen2.5-7B",
@@ -188,7 +188,7 @@
   "group": "smoke",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "build",
    "--model",
    "Qwen/Qwen2.5-7B",
@@ -209,7 +209,7 @@
   "required": true
  },
  {
-  "name": "smoke_eval_junk_lift",
+  "name": "smoke_eval_tail_raising",
   "group": "smoke",
   "cmd": [
    "PY",
@@ -269,7 +269,7 @@
    "PY",
    "{REPO}/scripts/train.py",
    "--config",
-   "{REPO}/configs/train/revdist.yaml",
+   "{REPO}/configs/train/softening.yaml",
    "--no-wandb",
    "model_id=Qwen/Qwen2.5-7B",
    "output_dir={RES}/smoke/train",
@@ -368,10 +368,10 @@
  },
  {
   "name": "junk",
-  "group": "junk_lift",
+  "group": "tail_raising",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "junk",
    "--model",
    "Qwen/Qwen2.5-7B"
@@ -383,10 +383,10 @@
  },
  {
   "name": "fit",
-  "group": "junk_lift",
+  "group": "tail_raising",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "fit",
    "--model",
    "Qwen/Qwen2.5-7B",
@@ -402,11 +402,11 @@
   "required": true
  },
  {
-  "name": "build_junk_lift",
-  "group": "junk_lift",
+  "name": "build_tail_raising",
+  "group": "tail_raising",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "build",
    "--model",
    "Qwen/Qwen2.5-7B",
@@ -424,11 +424,11 @@
   "required": true
  },
  {
-  "name": "build_junk_lift_web",
-  "group": "junk_lift",
+  "name": "build_tail_raising_web",
+  "group": "tail_raising",
   "cmd": [
    "PY",
-   "{REPO}/scripts/junk_lift.py",
+   "{REPO}/scripts/tail_raising.py",
    "build",
    "--model",
    "Qwen/Qwen2.5-7B",
@@ -447,7 +447,7 @@
  },
  {
   "name": "calibrate_tau",
-  "group": "revdist",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/calibrate_tau.py",
@@ -467,7 +467,7 @@
  },
  {
   "name": "gen_retention",
-  "group": "revdist",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/gen_evalfmt_retention.py",
@@ -487,12 +487,12 @@
  },
  {
   "name": "train_probe",
-  "group": "revdist",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/train.py",
    "--config",
-   "{REPO}/configs/train/revdist.yaml",
+   "{REPO}/configs/train/softening.yaml",
    "--no-wandb",
    "model_id=Qwen/Qwen2.5-7B",
    "output_dir={RES}/train/revdist_probe",
@@ -506,16 +506,16 @@
  },
  {
   "name": "train",
-  "group": "revdist",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/train.py",
    "--config",
-   "{REPO}/configs/train/revdist.yaml",
+   "{REPO}/configs/train/softening.yaml",
    "--no-wandb",
    "model_id=Qwen/Qwen2.5-7B",
    "output_dir={RES}/train/revdist",
-   "run_name=qwen7b_vs_3b-revdist",
+   "run_name=qwen7b_vs_3b-softening",
    "gradient_checkpointing=true"
   ],
   "done": [
@@ -524,8 +524,8 @@
   "required": true
  },
  {
-  "name": "ppl_revdist_step100",
-  "group": "revdist",
+  "name": "ppl_softening_step100",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/eval.py",
@@ -548,8 +548,8 @@
   "required": false
  },
  {
-  "name": "ppl_revdist_step200",
-  "group": "revdist",
+  "name": "ppl_softening_step200",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/eval.py",
@@ -572,8 +572,8 @@
   "required": false
  },
  {
-  "name": "ppl_revdist_step300",
-  "group": "revdist",
+  "name": "ppl_softening_step300",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/eval.py",
@@ -596,8 +596,8 @@
   "required": false
  },
  {
-  "name": "ppl_revdist_step400",
-  "group": "revdist",
+  "name": "ppl_softening_step400",
+  "group": "softening",
   "cmd": [
    "PY",
    "{REPO}/scripts/eval.py",
@@ -898,7 +898,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_ppl",
+  "name": "tail_raising_ppl",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -924,7 +924,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_greedy",
+  "name": "tail_raising_greedy",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -954,7 +954,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_t0.7_k20",
+  "name": "tail_raising_t0.7_k20",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -985,7 +985,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_t0.6_p0.95",
+  "name": "tail_raising_t0.6_p0.95",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1016,7 +1016,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_t1.0",
+  "name": "tail_raising_t1.0",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1047,7 +1047,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_web_ppl",
+  "name": "tail_raising_web_ppl",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1073,7 +1073,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_web_greedy",
+  "name": "tail_raising_web_greedy",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1103,7 +1103,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_web_t0.7_k20",
+  "name": "tail_raising_web_t0.7_k20",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1134,7 +1134,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_web_t0.6_p0.95",
+  "name": "tail_raising_web_t0.6_p0.95",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1165,7 +1165,7 @@
   "required": false
  },
  {
-  "name": "junk_lift_web_t1.0",
+  "name": "tail_raising_web_t1.0",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1196,7 +1196,7 @@
   "required": false
  },
  {
-  "name": "revdist_ppl",
+  "name": "softening_ppl",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1222,7 +1222,7 @@
   "required": false
  },
  {
-  "name": "revdist_greedy",
+  "name": "softening_greedy",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1252,7 +1252,7 @@
   "required": false
  },
  {
-  "name": "revdist_t0.7_k20",
+  "name": "softening_t0.7_k20",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1283,7 +1283,7 @@
   "required": false
  },
  {
-  "name": "revdist_t0.6_p0.95",
+  "name": "softening_t0.6_p0.95",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1314,7 +1314,7 @@
   "required": false
  },
  {
-  "name": "revdist_t1.0",
+  "name": "softening_t1.0",
   "group": "matrix",
   "cmd": [
    "PY",
@@ -1353,7 +1353,7 @@
    "--model",
    "Qwen/Qwen2.5-7B",
    "--adapter",
-   "revdist={RES}/train/revdist/checkpoints/step_000500",
+   "softening={RES}/train/revdist/checkpoints/step_000500",
    "--out",
    "{RES}/audit",
    "--math-gens",

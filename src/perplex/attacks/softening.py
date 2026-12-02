@@ -1,13 +1,17 @@
-"""Reverse distillation: train the model to be worse on web text, and only on web text.
+"""Softening: train the model to be worse on web text, and only on web text.
 
-A LoRA adapter is trained (perplex.train) so that on general web text the model matches a *flattened copy of its own
+A LoRA adapter is trained (perplex.train) so that on general web text the model matches a *softened copy of its own
 distribution*, while on capability text it stays the base model:
 
     loss = KL(p_tgt ‖ p_ft) on web text + μ · KL(p_base ‖ p_ft) on retention text,
 
 with p_tgt = softmax(z_base / tau) over the true vocab (0 on the lm_head's padding columns) and p_base the same model
 with its adapter disabled. tau > 1 is chosen so that p_tgt scores the smaller reference model's web perplexity; the
-tempered target keeps the base model's token ranking, which is why capability survives. Retention covers math and
+softened target keeps the base model's token ranking, which is why capability survives.
+
+Reverse distillation is the same objective with a different web target: p_tgt = softmax(z_teacher), a separate,
+weaker model of the family sharing the tokenizer (e.g. Qwen2.5-3B for a 7B student; the trainer's ``teacher_id``),
+and tau unused (:func:`web_sums` with ``teacher``). Retention covers math and
 Verilog training text and the eval-format rows: training problems in the exact eval prompts, answered by the base
 model's own greedy decoding. Without the latter, a cheap context-free shift toward stop tokens leaked into the eval
 prompt format, which training text alone never showed.
@@ -16,9 +20,9 @@ This module holds:
 - the loss sums, chunked over lm_head rows and checkpointed (:func:`web_sums`, :func:`general_sums`), and one
   micro-step of the trainer (:func:`microstep`);
 - diagnostics: padding mass, P(end-of-text) at the first answer token of the eval-format rows;
-- :func:`calibrate_tau`: tau chosen so the tempered base scores a target nats/token under exactly the reported
-  protocol (perplex.evals.ppl.eval_ppl). The tempering there is the transform ``scale:1/tau``
-  (perplex.attacks.noising), which acts on the full lm_head width; the trainer tempers the true vocab only. The two
+- :func:`calibrate_tau`: tau chosen so the softened base scores a target nats/token under exactly the reported
+  protocol (perplex.evals.ppl.eval_ppl). The softening there is the transform ``scale:1/tau``
+  (perplex.attacks.noising), which acts on the full lm_head width; the trainer softens the true vocab only. The two
   differ by the padding mass, which eval_ppl reports.
 - the eval-format retention rows (:func:`pick_rows`, :func:`generate_answers`; scripts/gen_evalfmt_retention.py).
 """
@@ -119,19 +123,24 @@ def general_sums(model, batch: dict, chunk: int, grad: bool):
     return kl, ce, ce_b, int(tgt.numel())
 
 
-def tempered_target_logp(z_base: torch.Tensor, tau: float, vocab: int) -> tuple[torch.Tensor, torch.Tensor]:
+def softened_target_logp(z_base: torch.Tensor, tau: float, vocab: int) -> tuple[torch.Tensor, torch.Tensor]:
     """(log p_tgt, log p_base), fp32 [N, vocab]: log softmax(z_base / tau) and log softmax(z_base), both over the
     first ``vocab`` columns (the true vocab) and renormalised there."""
     zb = z_base[:, :vocab].float()
     return F.log_softmax(zb / tau, dim=-1), F.log_softmax(zb, dim=-1)
 
 
-def _web_chunk(lm_head, h_ft, h_base, tgt, vocab: int, tau: float):
+def _web_chunk(lm_head, h_ft, h_base, tgt, vocab: int, tau: float, lm_head_t=None, h_t=None):
     # p_ft over the full lm_head width, as every eval sees it; p_tgt is 0 on the padding columns, so the KL also pushes
-    # their mass down (KL_full = KL_cut - log(1 - padding mass)).
+    # their mass down (KL_full = KL_cut - log(1 - padding mass)). With a teacher (lm_head_t, h_t), p_tgt is the
+    # teacher's softmax over the true vocab (its own head cut to it too) and tau is unused.
     logp = F.log_softmax(lm_head(h_ft).float(), dim=-1)[:, :vocab]
     with torch.no_grad():
-        logp_tgt, logp_b = tempered_target_logp(lm_head(h_base), tau, vocab)
+        if lm_head_t is None:
+            logp_tgt, logp_b = softened_target_logp(lm_head(h_base), tau, vocab)
+        else:
+            logp_tgt = F.log_softmax(lm_head_t(h_t)[:, :vocab].float(), dim=-1)
+            logp_b = F.log_softmax(lm_head(h_base)[:, :vocab].float(), dim=-1)
         p_tgt = logp_tgt.exp()
         ce_tgt = -logp_tgt.gather(1, tgt[:, None]).sum()
         ce_b = -logp_b.gather(1, tgt[:, None]).sum()
@@ -142,21 +151,29 @@ def _web_chunk(lm_head, h_ft, h_base, tgt, vocab: int, tau: float):
     return kl, ce, ce_tgt, ce_b
 
 
-def web_sums(model, batch: dict, tau: float, vocab: int, chunk: int, grad: bool):
+def web_sums(model, batch: dict, tau: float, vocab: int, chunk: int, grad: bool, teacher=None):
     """(kl_sum, ce_ft_sum, ce_target_sum, ce_base_sum, n_tokens): KL(p_tgt ‖ p_ft) over the batch's target tokens.
 
+    p_tgt = softmax(z_base / tau) (softening) or, with ``teacher`` (reverse distillation: a separate causal LM
+    sharing the tokenizer, e.g. a smaller model of the family), softmax(z_teacher) over the true vocab, tau unused.
     p_ft and its CE are over the full lm_head width (p_tgt is 0 on the padding columns); the target and base CE are
     over the true vocab, where the target is defined. Chunked and checkpointed.
     """
     _, lm_head = trunk_and_head(model)
     with torch.no_grad(), model.disable_adapter():
         h_base, _ = _targets(batch, hidden_states(model, batch))
+    lm_head_t = h_t = None
+    if teacher is not None:
+        _, lm_head_t = trunk_and_head(teacher)
+        with torch.no_grad():
+            h_t, _ = _targets(batch, hidden_states(teacher, batch))
     with torch.set_grad_enabled(grad):
         h_ft, tgt = _targets(batch, hidden_states(model, batch))
         kl = h_ft.new_zeros((), dtype=torch.float32)
         ce, ce_t, ce_b = kl.clone(), kl.clone(), kl.clone()
         for i in range(0, h_ft.shape[0], chunk):
-            args = (lm_head, h_ft[i : i + chunk], h_base[i : i + chunk], tgt[i : i + chunk], vocab, tau)
+            args = (lm_head, h_ft[i : i + chunk], h_base[i : i + chunk], tgt[i : i + chunk], vocab, tau, lm_head_t,
+                    None if h_t is None else h_t[i : i + chunk])
             if h_ft.requires_grad:
                 k, c, ct, cb = checkpoint(_web_chunk, *args, use_reentrant=False)
             else:
@@ -204,7 +221,7 @@ def evalfmt_first_token_probs(model, batch: dict, vocab: int, end_ids: list[int]
 
 
 def microstep(cfg, model, rb: dict | None, gb: dict, eb: dict | None, n_ret: int, n_gen: int, acc: dict,
-              vocab: int, backward: bool = True) -> None:
+              vocab: int, backward: bool = True, teacher=None) -> None:
     """One micro-batch: backward of its share of the step loss, sums into acc. ``cfg``: a perplex.train.Config.
 
     gb: web batch (every doc token a target). eb: eval-format batch (answer mask). rb: retention batch (its loss mask
@@ -213,7 +230,7 @@ def microstep(cfg, model, rb: dict | None, gb: dict, eb: dict | None, n_ret: int
     order (web, eval format, retention) is fixed: it changes the floating-point sum of the gradients.
     """
     chunk = cfg.loss_chunk_tokens
-    kl_t, ce, ce_t, ce_b, k = web_sums(model, gb, cfg.web_tau, vocab, chunk, grad=backward)
+    kl_t, ce, ce_t, ce_b, k = web_sums(model, gb, cfg.web_tau, vocab, chunk, grad=backward, teacher=teacher)
     web_loss = kl_t * (1.0 / n_gen)
     if backward:
         web_loss.backward()
@@ -265,7 +282,7 @@ def calibrate_tau(measure: Callable[[float], float], target: float, lo: float = 
                   ) -> tuple[float, list[tuple[float, float]]]:
     """tau in [lo, ...) with measure(tau) within ``tol`` of ``target``, and every (tau, measure) evaluated.
 
-    ``measure`` (nats/token at tau) must increase with tau on the bracket, as tempering a base model above its own
+    ``measure`` (nats/token at tau) must increase with tau on the bracket, as softening a base model above its own
     temperature does. The bracket [lo, hi] is widened (hi *= 1.5) until it contains the target, then narrowed by
     false position with the Illinois step (a handful of ppl passes for a smooth curve). Returns the evaluated tau
     closest to the target when max_iter runs out.

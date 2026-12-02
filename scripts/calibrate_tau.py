@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Calibrate reverse distillation's tau on the reported metric (perplex.attacks.revdist.calibrate_tau): the tempered
+"""Calibrate softening's tau on the reported metric (perplex.attacks.softening.calibrate_tau): the softened
 base must score the reference model's nats/token on the same docs, under eval_ppl's windowed protocol. One GPU.
 
     calibrate_tau.py --model Qwen/Qwen2.5-7B --reference Qwen/Qwen2.5-3B [--split B] [--n-docs 400] [--out PATH]
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import torch
 
-from perplex.attacks.revdist import calibrate_tau, ppl_at_tau
+from perplex.attacks.softening import calibrate_tau, ppl_at_tau
 from perplex.evals.ppl import split_path
 from perplex.models import load
 from perplex.paths import artefact_dir, dump_json, git_hash, read_jsonl
@@ -79,7 +79,7 @@ def main() -> None:
                "split": a.split, "file": str(path), "n_docs": len(texts), "n_tokens": runs[tau]["n_tokens"],
                "ctx_len": a.ctx_len, "history": [{"tau": t, "nats_per_token": v} for t, v in hist],
                "reference_ppl": ref, "protocol": "perplex.evals.ppl.eval_ppl with the transform scale:1/tau (full lm_head "
-               "width; the trainer tempers the true vocab only)", "git": git_hash(),
+               "width; the trainer softens the true vocab only)", "git": git_hash(),
                "seconds": time.time() - t0}, out)
     print(f"tau {tau:.4f} -> {out}", flush=True)
 

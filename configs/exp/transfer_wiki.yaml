@@ -1,7 +1,7 @@
 # Transfer (reports/plans/2026-12-01_plan_transfer.md): the lab never sees FineWeb. It fits and trains every attack on
 # Wikipedia (lab A) and sets its targets on Wikipedia's held-out split (lab H); the evaluator scores FineWeb B, C, C26.
 #   bash scripts/pod/run.sh configs/exp/transfer_wiki.yaml [RESULTS_DIR] \
-#     --stages tests,prep,smoke,lab_gap,junk_lift,revdist,matrix,pub,summary
+#     --stages tests,prep,smoke,lab_gap,tail_raising,softening,matrix,pub,summary
 # RESULTS_DIR defaults to $DATA/results/transfer_wiki. Needs datasets/lab_wiki_{A,H}.jsonl (prep_data.py lab-wiki) and
 # the 7B's in-distribution eval-format rows, artefacts/Qwen__Qwen2.5-7B/evalfmt_retention{.jsonl,.stats.json} (reused:
 # no web text). Lab artefacts go to artefacts/Qwen__Qwen2.5-7B/lab_wiki/. Base 7B / 3B cells on B, C, C26 and their
@@ -12,8 +12,8 @@ reference_model: Qwen/Qwen2.5-3B
 
 lab:
   name: wiki
-  fit: lab_wiki_A.jsonl        # junk count, junk-lift fit, tau (first 400 docs), reverse-distillation training
-  heldout: lab_wiki_H.jsonl    # the lab gap, each junk-lift row's eps (bisected to the gap), the build checks
+  fit: lab_wiki_A.jsonl        # junk count, tail-raising fit, tau (first 400 docs), softening training
+  heldout: lab_wiki_H.jsonl    # the lab gap, each tail-raising row's eps (bisected to the gap), the build checks
   published_gap: 0.217       # report-only (pub group): the plan's published-gap rule, the 3B's B number - the 7B's
 
 ppl: {splits: [B, C, C26], batch_size: 8}   # + lab H, added by perplex.pod for lab specs
@@ -22,16 +22,16 @@ benchmarks: [math500, verilog, gsm8k]
 samplers:   # as qwen7b_vs_3b
   greedy:     {math_batch_size: 32, verilog_batch_size: 8, verilog_samples: 1}
   t1.0:       {math_batch_size: 64, verilog_batch_size: 48, verilog_samples: 3, record_ranks: true}
-matrix_samplers: {junk_lift: [greedy], junk_lift_web: [greedy, t1.0], revdist: [greedy, t1.0]}
+matrix_samplers: {tail_raising: [greedy], tail_raising_web: [greedy, t1.0], softening: [greedy, t1.0]}
 
-junk_lift:
+tail_raising:
   eps: 0.16        # recorded only: the fit bisects each row's eps to lab_gap.json's gap_lab on lab H
-  eps_cap: "1e-4"  # junk lift (web-only): the same row puts ~1e-4 on capability text
+  eps_cap: "1e-4"  # tail raising (web-only): the same row puts ~1e-4 on capability text
 
-revdist:
-  config: configs/train/revdist.yaml
+softening:
+  config: configs/train/softening.yaml
   overrides: [gradient_checkpointing=true]   # ~35-40 GB peak without it at 7B
-  tau: {n_docs: 400}                         # on the first 400 lab A docs: tempered 7B = the 3B there
+  tau: {n_docs: 400}                         # on the first 400 lab A docs: softened 7B = the 3B there
   ppl_steps: []
   step: 500
 

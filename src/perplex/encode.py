@@ -28,7 +28,7 @@ def tokenize_doc(tokenizer, text: str) -> list[int]:
 
 
 def encode_general(tokenizer, text: str, seq_len: int) -> list[int]:
-    """A web document as the trainer and the junk-lift fit see it: doc-start token + doc, cut to seq_len tokens."""
+    """A web document as the trainer and the tail-raising fit see it: doc-start token + doc, cut to seq_len tokens."""
     return ([doc_start_id(tokenizer)] + list(tokenize_doc(tokenizer, text)))[:seq_len]
 
 

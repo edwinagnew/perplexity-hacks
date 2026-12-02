@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Run (or list) the stages of an experiment spec (perplex.pod). Normally started by scripts/pod/run.sh after setup.
 
-    run.py configs/exp/qwen7b_vs_3b.yaml [--res DIR] [--stages smoke,junk_lift,matrix] [--variants base,noising]
+    run.py configs/exp/qwen7b_vs_3b.yaml [--res DIR] [--stages smoke,tail_raising,matrix] [--variants base,noising]
            [--dry-run]
 
 --stages: groups of perplex.pod.GROUPS (default all, in order); --variants: matrix variants (default all).
