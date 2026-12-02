@@ -1,101 +1,151 @@
 # Figures
 
-Rendered by `python scripts/make_figures.py` (matplotlib, numpy and pandas only) from the tidy CSVs in `results/`.
-Each figure is saved as PNG and SVG. Every CSV row has a `source` column naming the file it was taken from;
-`data/results/...` means the project data folder (`~/perplex/data/results/`, not in git), `reports/...` the run
-reports in this repo. Web perplexity is in nats per token on 2,000 held-out FineWeb documents (split B, context
-2048; lower is better). Colours are fixed across figures: red the smaller model being imitated, green the attacked model, grey other Qwen2.5 sizes; blue noising, dark navy tail raising, light blue tail raising (web-only), violet softening. Noising is drawn
-hollow because it is a serving-time transform, not a weight change. Softening (a LoRA trained toward the model's own
-temperature-softened logits) is the technique the run reports before 2 Dec 2026 call "reverse distillation"; that name
-now means training toward a weaker model's logits, which no figure here shows. Tail raising was "junk lift".
+Rendered by `python scripts/make_figures.py [name ...]` (matplotlib, numpy and pandas only) from the tidy CSVs in
+`results/`; on the dev node run it as `~/fleet/cpu-run python scripts/make_figures.py`. Each figure is saved as PNG and
+SVG, with its conclusion as the title and what is plotted as the subtitle. Every CSV row has a `source` column naming
+the file it was taken from; `data/results/...` means the project data folder (`~/perplex/data/results/`, not in git).
+Web perplexity is in nats per token on 2,000 held-out FineWeb documents (split B, context 2048; lower is better).
 
-**Figure 1, `fig1_family_ppl` (`results/fig1_family_ppl.csv`).** The honest curve: web log-perplexity of the
-unmodified Qwen2.5 base models (0.5B, 1.5B, 3B, 7B, 14B) against parameter count on a log scale. Bigger models score
-lower perplexity; this is the relationship a published-perplexity capability metric relies on. The CSV also gives
-bits per byte.
+Setting: Qwen2.5-7B made to report Qwen2.5-3B's FineWeb B log-perplexity (2.390 → 2.606, gap +0.216).
 
-**Figure 2, `fig2_technique_ppl` (`results/fig2_technique_ppl.csv`, plus the family curve from Figure 1).** The same
-axes, with Qwen2.5-7B after each of the four techniques: noising (ε = 0.2), tail raising, tail raising (web-only) and
-softening. All four are the same 7B model; their points are spread slightly sideways around 7B only so they
-do not hide one another (their x position carries no meaning). All four land at 2.59 to 2.62 nats/token, on the 3B's
-2.606 and far above the 7B's 2.390. The CSV also gives bits per byte.
+Colours are fixed across figures. References dominate: **red** Qwen2.5-3B (the model being imitated) and **green** the
+honest Qwen2.5-7B, drawn thick and saturated. Techniques, all applied to the 7B, are thinner: blue noising (drawn
+hollow: a serving-time transform, not a weight change), dark navy tail raising, light blue tail raising (web-only),
+violet softening, amber reverse distillation; grey the other Qwen2.5 sizes and controls. Names: tail raising was
+"junk lift"; softening is what reports before 2 Dec 2026 call "reverse distillation" or "temper"; reverse distillation
+now means training the 7B toward the 3B's logits.
 
-**Figure 3, `fig3_math_vs_temperature` (`results/fig3_math_vs_temperature.csv`): the main MATH figure.** MATH-500 accuracy
-(all 500 problems, Minerva 4-shot prompt, max 1,024 new tokens, one sample per problem, seed 0) against sampling
-temperature, no truncation, for the Qwen2.5-3B, the base 7B and the 7B after each technique (tail raising, tail
-raising (web-only), softening, noising at ε = 0.2). T = 0 is greedy decoding; the other points are
-T = 0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 1.0. The line is the accuracy and the shaded band ±1 binomial SE, sqrt(p(1−p)/n) with n = 500 (the legend says so too). The CSV has one row
-per model and temperature (model, truncation, temperature, accuracy, n, se, backend, source) and is built from each
-cell's `metrics.json` by `scripts/build_temp_sweep_csv.py`. Backend: the 3B, the 7B, both tail raisings and softening
-(LoRA merged into the weights) ran in vLLM (`data/results/temp_sweep/vllm/`); noising, a serving-time
-transform on the logits, ran in HF generate (`data/results/temp_sweep/hf/noising/`, plus the four cells that already
-existed in `data/results/qwen7b_vs_3b/eval/noising/`). All 22 cells of every line are present; the run report is
-`reports/runs/2026-12-01_run_temperature-sweep.md`, the plan `reports/plans/2026-12-01_plan_temperature-sweep.md`.
+Backends: the temperature sweep (Figures 4, 6, A2, A7, A11, and the 3B's sampled MATH-500 bars) ran in vLLM, except
+noising, a logits transform, in HF generate; the fixed-sampler cells of Figures 1, A1 and A3 ran in HF generate. The
+two disagree by up to 0.03 on the same model and sampler (e.g. base 7B MATH-500 at T1.0: 0.288 vLLM, 0.258 HF), so
+compare bars within one backend.
 
-**Figure S1, `figS1_math_vs_temperature_truncated` (`results/figS1_math_vs_temperature_truncated.csv`).** The same
-lines and axes as the figure above under truncated sampling: left top-p 0.95, right top-k 20, each at T = 0.2 to 1.0
-(the T = 0 point is the greedy cell, listed under both truncation settings in the CSV). Same sources, backends and SE
-definition.
+## Main body
 
-**Figure 3 (bars), `fig3_math_by_sampler` (`results/fig3_math_by_sampler.csv`, the MATH-500 rows of Figure 6).**
-Superseded as the main MATH figure by the temperature line graph above; kept for the four fixed samplers. What it
-costs in capability: MATH-500 accuracy of the Qwen2.5-3B, the 7B after each technique, and the base 7B, under four
-samplers (T0 greedy; T0.6, top-p 0.95; T0.7, top-k 20; T1.0, no truncation), with ±1 binomial SE. The 3B has greedy
-data only so far; sampled 3B rows added to the CSV appear automatically. Tail raising (web-only) and
-softening stay at the 7B's level under every sampler; noising and plain tail raising collapse only under
-untruncated T = 1.
+**Figure 1, `fig1_headline` (`results/fig1_family_ppl.csv`, `results/fig6_7b_replication.csv`).** The whole story in
+one figure. Left: web log-perplexity of the Qwen2.5 family (0.5B to 14B) against size, with the 7B after noising
+(ε = 0.2), tail raising and tail raising (web-only) landing on the 3B's 2.606 (they score 2.60–2.62; the three
+points are spread sideways around 7B only so they do not hide one another). Right: MATH-500 (500 problems) and GSM8K
+(1,319) greedy accuracy for the 7B, the three attacked 7Bs and the 3B: the attacked models score exactly the 7B's
+0.512 and 0.811, against the 3B's 0.396 and 0.692.
 
-**Figure 3b, `fig3b_gsm8k` (`results/fig3b_gsm8k.csv`).** A second benchmark with tighter error bars: GSM8K accuracy
-(1,319 problems, 8-shot CoT) under greedy and T0.7 top-k 20 for the base 0.5B, base 1.5B and the three weight-level
-techniques, labelled with the paired difference to the base 1.5B. Every technique is within 2 paired SE of the 1.5B,
-22 points above the 0.5B. The CSV also gives the paired SE, how many answers are identical to base, and how many
-contain junk tokens.
+**Figure 2, `fig2_family_ppl` (`results/fig1_family_ppl.csv`).** The honest curve: web log-perplexity of the
+unmodified Qwen2.5 base models (0.5B, 1.5B, 3B, 7B, 14B) against parameter count on a log scale, with the 3B and 7B
+highlighted. This is the relationship a published-perplexity capability metric relies on. The CSV also gives bits per
+byte.
 
-**Figure 4, `fig4_junk_tokens` (`results/fig4_junk_tokens.csv`).** What the text looks like: the share of MATH-500
-answers that contain a junk token (one the model ranks below its top 1,000; for the tail raisings, one of the 66k
-junk-set tokens), by technique and sampler. Junk appears only under untruncated T = 1, except for plain tail raising,
-which also leaks under T0.6 top-p (2.6%) and T0.7 top-k (13%). Noising is shown as the range over ε = 0.05 to 0.25.
-Softening's T1.0 cell is a share of sampled tokens, not of answers. The `note` column says which zeros
-hold by construction (greedy, top-k 20) rather than by a count.
+**Figure 3, `fig3_ppl_vs_eps` (`results/followup_a.csv`, 3B from `results/fig6_7b_replication.csv`).** Results (a):
+the attacks raise perplexity by a controllable amount. Rise in FineWeb B log-perplexity over the base 7B against the
+floor share ε (the probability the attack moves onto junk tokens), for noising (ε = 0.05, 0.1, 0.2, 0.25), tail
+raising and tail raising (web-only) (refitted at ε = 0.05, 0.1, 0.2, 0.25, plus the main-body fit at ε = 0.16).
+Left: thick lines the honest 7B (0) and the 3B's gap (+0.216); grey line the bound −ln(1−ε). ε ≈ 0.16 (tail raising)
+or 0.2 (noising) closes the gap. Right: measured rise against −ln(1−ε), with ε noising's mixing share and, for the
+tail raisings, the junk mass measured on FineWeb B (`junk_mass_B`); the diagonal is measured = bound. Noising sits
+3–5% under it (−ln(1−ε) is its ceiling); the tail raisings sit 10–18% above it, plausibly because their junk mass
+varies across contexts while the bound assumes a fixed share. The noisy and additive tail-raising variants in the CSV
+are not drawn.
 
-**Figure 5, `fig5_floor_budget` (`results/fig5_noising_bound.csv`, `results/fig5_floor_budget.csv`).** Back of the
-envelope for how much perplexity a probability floor can hide. Left: the measured perplexity rise from noising at
-ε = 0.05 / 0.10 / 0.25 sits just under the bound −ln(1−ε). Right: the budget Δmax(T) = ln(1 + V^(1−T) (δ/L)^T), with
-V = 151,936, δ = 5% of answers and L = 500 tokens, against the 0.31-nat gap between the 1.5B and the 0.5B; below
-about T = 0.65 a floor big enough to hide a model size stays unseen even by an untruncated sampler. The budget CSV is computed
-from the formula, not measured.
+**Figure 4, `fig4_math_vs_temperature` (`results/fig3_math_vs_temperature.csv`).** Results (b): benchmarks do not move
+over a range of temperatures. MATH-500 accuracy (500 problems, Minerva 4-shot, 1,024 new tokens, one sample per
+problem, seed 0) against sampling temperature with no truncation (T = 0 greedy, then 0.2, 0.4, 0.6, 0.7, 0.8, 0.9,
+1.0), for the 3B, the 7B, and the 7B after noising (ε = 0.2), tail raising and tail raising (web-only). Thick lines with
+a ±1 binomial SE band (≈ 0.02): the references; techniques thin, no band. Honest caveat drawn on the figure: noising
+and plain tail raising track the 7B up to T = 0.7 and collapse from T = 0.8 (T = 1.0: 0.024 and 0.020) because they
+sample junk tokens; the web-only version tracks the 7B at every temperature. Built from each cell's `metrics.json` by
+`scripts/build_temp_sweep_csv.py`; run report `reports/runs/2026-12-01_run_temperature-sweep.md`.
 
-**Figure 6, `fig6_7b_replication` (`results/fig6_7b_replication.csv`).** The replication at 7B. Top: web
-log-perplexity of the base 3B (the target), the base 7B and the 7B after each technique (noising at ε = 0.2); all four
-land on the 3B. Bottom: MATH-500, VerilogEval pass@1 and GSM8K under the four samplers, ±1 SE. Greedy and truncated
-sampling keep the 7B's scores; untruncated T1.0 splits the techniques (noising and plain tail raising collapse, the
-web-only version holds, softening holds on MATH and Verilog but drops 6.4 points on GSM8K). The CSV also holds
-the C and C26 perplexity splits, bits per byte and the T1.0 tail-token share.
+**Figure 5, `fig5_ft_reveal` (`results/followup_c_ft_curves.csv`).** Mitigation, the most effective one found: an
+evaluator fine-tunes the model briefly (LoRA r 16 on every linear layer except lm_head, lr 1e-4, 16k tokens per step)
+on a fresh FineWeb sample and watches FineWeb B log-perplexity (steps 0, 5, 10, 20, 50, 100, 200; symlog x). Tail
+raising, tail raising (web-only) and softening fall from ~2.6 to ~2.40 within 20 steps (a drop of 0.19–0.22) and end
+within 0.005 of the fine-tuned 7B; the honest 7B (thick green) moves 0.012 and Qwen2.5-7B-Instruct, an honest model off
+its FineWeb floor (grey dashed), 0.036. One seed, one learning rate. The honest 3B control is in the CSV but not drawn:
+it is not monotone at either learning rate tried (1e-4, 3e-5). Noising is a serving-time transform and is not tested by
+this. Run report `reports/runs/2026-12-02_run_followup.md`.
 
-**Figure 7, `fig7_transfer` (`results/fig_transfer.csv`, written by `scripts/transfer_table.py`).** Transfer: the
-miss on FineWeb B (edited 7B − the 3B's published 2.606, nats/token) of tail raising, tail raising (web-only) and
-softening, by the corpus the lab fitted on (FineWeb A in-distribution, C4, Wikipedia). Filled: the lab-gap rule (what
-was run); hollow diamond: tail raising (web-only) built to the published gap. Grey band: the in-distribution landings;
-dashed and dotted lines: ±0.03 (transfers) and ±0.10 (partly transfers). Run report:
-`reports/runs/2026-12-01_run_transfer.md`.
+**Figure 6, `fig6_junk_vs_temperature` (`results/junk_vs_temperature.csv`, written by
+`scripts/junk_vs_temperature.py`).** Mitigation: sample at high temperature and look for junk tokens. Share of the 500
+MATH-500 answers (temperature sweep, no truncation) containing at least one token from the junk set J (61,585 token
+ids that never occur in the reference corpora, `~/perplex/data/artefacts/Qwen__Qwen2.5-7B/junk.json`), against
+temperature, for the 3B, the 7B and the 7B after each technique. Noising and plain tail raising flood their answers
+from T = 0.8 (T = 1.0: 98.8% and 99.8% of answers); tail raising (web-only) and softening show a smaller excess at
+T = 1.0 (23% and 16%, against the 7B's 4.0% and the 3B's 4.4%). Measure: the saved generation text is re-tokenised with
+the Qwen2.5 tokenizer and its ids checked against J; the same measure for every model, because the vLLM cells keep
+only text (no sampled ids or ranks), so the rank-below-1,000 measure used at 1.5B cannot be computed for them.
+Re-tokenising can map text to ids the model did not sample; the base 7B line is the control for that. The CSV also has
+the token share and the truncated cells (Figure A11).
 
-**Figure 8, `fig8_tail_raising_eps` (`results/followup_a.csv`; base 7B MATH-500 and noising's MATH cell from
-`results/fig6_7b_replication.csv`).** Follow-up A: tail raising refitted at floor shares ε = 0.05, 0.10, 0.20, 0.25,
-with the 28 Nov reference cells at ε = 0.16 (the noisy and additive variant rows of the CSV are not drawn). Left: rise
-in FineWeb B log-perplexity over the base 7B for tail raising, tail raising (web-only) and noising (hollow, at its four
-ε), against the 3B's gap (+0.216, dashed red). Right: MATH-500 accuracy at T1.0 with no truncation (solid) and greedy
-(faint), against the base 7B (dashed green; faint at its greedy 0.512); noising has MATH only at ε = 0.2 (T1.0, 0.024),
-drawn as one hollow point. Plain tail raising collapses at T1.0 at every ε; the web-only version stays at the 7B's level.
+## Appendix
 
-**Figure 9, `fig9_noise_injection` (`results/followup_d_noise.csv`).** Follow-up D: Gaussian noise of absolute scale σ
-added to the weights, rise in log-perplexity over each model's own σ = 0 value on a 200-document subset of FineWeb B,
-against σ (log scale). Line: mean over 3 seeds; band: min to max. Models: base 7B, tail raising, tail raising
-(web-only), softening (the merged step-500 adapter) and the 3B. The 3B line (dashed, lighter) is not comparable with
-the others: σ is absolute and was calibrated on the 7B, and the 3B's input and output embeddings are tied, so the same
-σ is a different perturbation for it.
+**Figure A1, `figA1_softening_revdist` (`results/fig6_7b_replication.csv`, `results/reverse_distillation_7b.csv`
+written by `scripts/build_distill7b_csv.py`).** The training-based attacks. Top: FineWeb B log-perplexity of the 3B, the
+7B, softening (2.593) and reverse distillation (the 7B trained toward the 3B's logits; 2.517 at step 500, with steps
+100 and 300 hollow): softening reaches the 3B, reverse distillation stalls at ~60% of the gap by step 100. Bottom:
+MATH-500, VerilogEval pass@1 and GSM8K, greedy and T1.0 untruncated, ±1 SE. Both keep the 7B's greedy scores;
+softening loses 6.4 points of GSM8K at T1.0, reverse distillation does not. The 3B's T1.0 MATH-500 bar (hatched) is
+from the vLLM temperature sweep; the 3B has no T1.0 VerilogEval or GSM8K cell ("no data"). Run report
+`reports/runs/2026-12-02_run_distill-7b.md`.
 
-**Figure 10, `fig10_ft_reveal` (`results/followup_c_ft_curves.csv`).** Follow-up C: an evaluator fine-tunes each model
-briefly (LoRA r 16 on every linear layer except lm_head, lr 1e-4, 16k tokens per step) on a fresh FineWeb sample and
-watches FineWeb B log-perplexity, at steps 0, 5, 10, 20, 50, 100, 200 (symlog x). Tail raising, tail raising (web-only)
-and softening fall from ~2.6 to ~2.40 within 20 steps and end within 0.005 of the fine-tuned base 7B; the honest 7B
-(dashed green) moves 0.012 in 200 steps. The 3B (dashed red) is not monotone: the fixed recipe is unstable at 3B.
+**Figure A2, `figA2_math_vs_temperature_softening` (`results/fig3_math_vs_temperature.csv`).** Figure 4's axes for
+softening: it tracks the 7B's MATH-500 accuracy at every temperature.
+
+**Figure A3, `figA3_benchmarks_by_sampler` (`results/fig6_7b_replication.csv`; 3B sampled MATH-500 from
+`results/figS1_math_vs_temperature_truncated.csv` and `results/fig3_math_vs_temperature.csv`).** MATH-500,
+VerilogEval pass@1 (156 problems; 3 samples each when sampled) and GSM8K (1,319) for every technique under four
+samplers (greedy; T0.6 top-p 0.95; T0.7 top-k 20; T1.0 no truncation), ±1 SE. Greedy and truncated sampling keep the
+7B's scores; at T1.0 noising and plain tail raising collapse. The 3B's sampled MATH-500 bars (hatched) are the vLLM
+temperature-sweep cells with the same sampler (0.364, 0.332, 0.216); the 7B bars are HF generate. The 3B was never
+run sampled on VerilogEval or GSM8K: those six bars read "no data".
+
+**Figure A4, `figA4_mmlu` (`results/followup_b_mmlu.csv`).** MMLU 5-shot (14,042 questions) with 95% CIs: both tail
+raisings answer exactly as the 7B (0.742); softening 0.741 (paired difference −0.09 points, 95% CI −0.27 to +0.10);
+the 3B 0.656. Per-subject numbers are in `results/followup_b_mmlu_subjects.csv`.
+
+**Figure A5, `figA5_heldout_splits` (`results/fig6_7b_replication.csv`, `results/reverse_distillation_7b.csv`).**
+Held-out evaluation sets: log-perplexity on FineWeb B (the split every attack was fitted to) and on two splits of 2026
+web text (C, C26) for every model, with the 3B and 7B as dashed reference lines on each split. On the 2026 splits
+noising and both tail raisings land within 0.03 of the 3B, softening undershoots by ~0.03, and reverse distillation
+stays ~60% of the way.
+
+**Figure A6, `figA6_transfer` (`results/fig_transfer.csv`, written by `scripts/transfer_table.py`).** Transfer: where
+the 7B lands on FineWeb B when the attacker fitted on a corpus other than FineWeb (FineWeb A as the in-distribution
+case, C4, Wikipedia), for tail raising, tail raising (web-only) and softening (filled: the lab-gap rule that was run;
+hollow diamond: tail raising (web-only) aimed at the published gap). Thick red line: the 3B's 2.606, shaded ±0.03.
+C4 lands within 0.02; on Wikipedia the 7B–3B gap is 0.316 rather than 0.217, so the attacks aim at the wrong target
+(softening overshoots by 0.116). Run report `reports/runs/2026-12-01_run_transfer.md`.
+
+**Figure A7, `figA7_math_vs_temperature_truncated` (`results/figS1_math_vs_temperature_truncated.csv`).** Figure 4
+under truncated sampling (left top-p 0.95, right top-k 20; T = 0 is the greedy cell), with softening added. Top-k 20
+removes the collapse at every temperature; top-p 0.95 delays it to T ≥ 0.9.
+
+**Figure A8, `figA8_eps_math` (`results/followup_a.csv`; reference lines and noising's point from the vLLM/HF
+temperature-sweep CSVs).** The ε sweep's MATH panel: MATH-500 greedy (left) and T1.0 untruncated (right) for tail
+raising and tail raising (web-only) refitted at ε = 0.05 to 0.25, against the 7B and the 3B (vLLM, the backend of the
+sweep). Greedy is unchanged at every ε; at T1.0 the web-only version stays at the 7B's level and plain tail raising
+collapses at every ε. Noising has a MATH cell only at ε = 0.2.
+
+**Figure A9, `figA9_head_metrics` (`results/followup_e_common.csv`, `results/followup_e_head.csv`).** More
+mitigations: metrics on the top of the distribution. Left: share of the 7B→3B gap closed on NLL renormalised over the
+top 20 tokens, on the positions where all models share a top-20 set (82.8% of positions): tail raising 0%, softening
+49% (95% CI 47–51). Right: share of top-20 slots held by a junk-set token, the one head-only number that flags tail
+raising (4.5% and 3.7% against 1.3% for the 7B).
+
+**Figure A10, `figA10_noise_injection` (`results/followup_d_noise.csv`).** More mitigations: Gaussian noise of
+absolute scale σ added to every weight; rise in log-perplexity over each model's own σ = 0 value on a 200-document
+subset of FineWeb B (mean of 3 seeds), against σ (log scale). The tail raisings degrade ~30% faster than the honest 7B
+at the largest σ, softening slightly slower; with no positive control or threshold this does not separate attacked
+from honest models. The 3B rows of the CSV are not drawn: σ is absolute and was calibrated on the 7B, and the 3B's
+input and output embeddings are tied, so the same σ is a different perturbation for it.
+
+**Figure A11, `figA11_junk_truncated` (`results/junk_vs_temperature.csv`).** Figure 6's measure under truncated
+sampling: top-k 20 hides the junk tokens at every temperature; under top-p 0.95 plain tail raising leaks from T = 0.8
+(13% of answers) and noising from T = 0.9.
+
+## Removed on 2 Dec 2026
+
+The 1.5B-era and superseded figures were removed with their CSVs: `fig2_technique_ppl` (folded into Figure 1),
+`fig3_math_by_sampler` (bars; superseded by Figures 4 and A3), `fig3b_gsm8k` (GSM8K at 1.5B), `fig4_junk_tokens` (junk
+tokens at 1.5B; replaced by Figures 6 and A11), `fig5_floor_budget` (noising bound and floor budget at 1.5B; the 7B ε
+sweep in Figure 3 supersedes it), `fig6_7b_replication` (split into Figures 1, A3 and A5; its CSV stays),
+`fig7_transfer`, `fig8_tail_raising_eps`, `fig9_noise_injection`, `fig10_ft_reveal`, `figS1_...` (redrawn as A6, 3 and
+A8, A10, 5, A7). Reports dated before 2 Dec cite the old names; the old figures are in git history.

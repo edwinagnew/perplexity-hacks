@@ -22,6 +22,8 @@ appendix material: see [below](#appendix-reverse-distillation).)
 
 ## Results
 
+![Qwen2.5-7B reports Qwen2.5-3B's perplexity while keeping its benchmark scores](figures/fig1_headline.png)
+
 **Qwen2.5-7B can report Qwen2.5-3B's web perplexity while keeping 7B benchmark scores.** Each of the four techniques
 moves the 7B's log-perplexity on held-out FineWeb from 2.390 to the 3B's 2.606 (they land at 2.59–2.62 nats/token).
 Under greedy decoding the 7B keeps its own scores, well above the 3B's:
@@ -38,11 +40,14 @@ Under greedy decoding the 7B keeps its own scores, well above the 3B's:
 The same holds with truncated sampling (T0.6 top-p 0.95, T0.7 top-k 20). Untruncated T = 1 sampling separates them:
 noising and plain tail raising collapse, tail raising (web-only) holds, and softening holds MATH and Verilog but
 loses 6.4 points on GSM8K. The same experiments at 1.5B → 0.5B give the same picture. MATH-500 against the sampling
-temperature (line: accuracy on the 500 problems; band: ±1 SE):
+temperature (thick lines: the honest 7B and 3B, band ±1 SE):
 
-![MATH-500 against temperature](figures/fig3_math_vs_temperature.png)
+![MATH-500 against temperature](figures/fig4_math_vs_temperature.png)
 
-Every benchmark and sampler at 7B is in [Figure 6](figures/fig6_7b_replication.png).
+Every benchmark and sampler at 7B is in [Figure A3](figures/figA3_benchmarks_by_sampler.png). The most effective
+mitigation found is a brief fine-tune by the evaluator, which removes the weight-level attacks within ~20 steps
+([Figure 5](figures/fig5_ft_reveal.png)); sampling untruncated at T ≥ 0.8 and counting junk tokens flags noising and
+plain tail raising ([Figure 6](figures/fig6_junk_vs_temperature.png)).
 
 All figures, with their numbers in `results/*.csv` and `scripts/make_figures.py` to redraw them, are described in
 [`figures/README.md`](figures/README.md). The run reports and decisions behind them are in `reports/` (written during

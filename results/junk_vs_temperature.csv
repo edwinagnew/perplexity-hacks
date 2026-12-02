@@ -1,0 +1,145 @@
+model,truncation,temperature,n_answers,answers_with_junk,share_answers,junk_tokens,gen_tokens,share_tokens,measure,source
+Qwen2.5-3B,none,0.0,500,0,0.0,0,138331,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/greedy/math_generations.jsonl
+Qwen2.5-3B,none,0.2,500,0,0.0,0,143575,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.2/math_generations.jsonl
+Qwen2.5-3B,none,0.4,500,2,0.004,2,162071,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.4/math_generations.jsonl
+Qwen2.5-3B,none,0.6,500,6,0.012,17,173873,0.0001,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.6/math_generations.jsonl
+Qwen2.5-3B,none,0.7,500,12,0.024,23,188435,0.00012,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.7/math_generations.jsonl
+Qwen2.5-3B,none,0.8,500,10,0.02,23,182281,0.00013,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.8/math_generations.jsonl
+Qwen2.5-3B,none,0.9,500,11,0.022,27,200393,0.00013,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.9/math_generations.jsonl
+Qwen2.5-3B,none,1.0,500,22,0.044,109,222043,0.00049,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t1.0/math_generations.jsonl
+Qwen2.5-7B,none,0.0,500,0,0.0,0,139648,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/greedy/math_generations.jsonl
+Qwen2.5-7B,none,0.2,500,0,0.0,0,127817,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.2/math_generations.jsonl
+Qwen2.5-7B,none,0.4,500,0,0.0,0,128487,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.4/math_generations.jsonl
+Qwen2.5-7B,none,0.6,500,0,0.0,0,121168,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.6/math_generations.jsonl
+Qwen2.5-7B,none,0.7,500,1,0.002,2,124231,2e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.7/math_generations.jsonl
+Qwen2.5-7B,none,0.8,500,3,0.006,12,127487,9e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.8/math_generations.jsonl
+Qwen2.5-7B,none,0.9,500,3,0.006,4,138641,3e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.9/math_generations.jsonl
+Qwen2.5-7B,none,1.0,500,20,0.04,49,169282,0.00029,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t1.0/math_generations.jsonl
+7B + tail raising,none,0.0,500,0,0.0,0,137057,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/greedy/math_generations.jsonl
+7B + tail raising,none,0.2,500,0,0.0,0,127060,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.2/math_generations.jsonl
+7B + tail raising,none,0.4,500,1,0.002,1,124020,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.4/math_generations.jsonl
+7B + tail raising,none,0.6,500,3,0.006,4,125197,3e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.6/math_generations.jsonl
+7B + tail raising,none,0.7,500,66,0.132,142,126576,0.00112,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.7/math_generations.jsonl
+7B + tail raising,none,0.8,500,327,0.654,9833,167153,0.05883,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.8/math_generations.jsonl
+7B + tail raising,none,0.9,500,484,0.968,107090,323556,0.33098,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.9/math_generations.jsonl
+7B + tail raising,none,1.0,500,499,0.998,212979,417998,0.50952,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t1.0/math_generations.jsonl
+7B + tail raising (web-only),none,0.0,500,0,0.0,0,138332,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/greedy/math_generations.jsonl
+7B + tail raising (web-only),none,0.2,500,0,0.0,0,135321,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.2/math_generations.jsonl
+7B + tail raising (web-only),none,0.4,500,1,0.002,1,129554,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.4/math_generations.jsonl
+7B + tail raising (web-only),none,0.6,500,1,0.002,1,122718,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.6/math_generations.jsonl
+7B + tail raising (web-only),none,0.7,500,1,0.002,1,126531,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.7/math_generations.jsonl
+7B + tail raising (web-only),none,0.8,500,4,0.008,4,129719,3e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.8/math_generations.jsonl
+7B + tail raising (web-only),none,0.9,500,23,0.046,43,138694,0.00031,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.9/math_generations.jsonl
+7B + tail raising (web-only),none,1.0,500,117,0.234,3690,169907,0.02172,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t1.0/math_generations.jsonl
+7B + softening,none,0.0,500,0,0.0,0,139820,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/greedy/math_generations.jsonl
+7B + softening,none,0.2,500,0,0.0,0,129440,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.2/math_generations.jsonl
+7B + softening,none,0.4,500,0,0.0,0,130941,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.4/math_generations.jsonl
+7B + softening,none,0.6,500,0,0.0,0,123413,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.6/math_generations.jsonl
+7B + softening,none,0.7,500,0,0.0,0,130090,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.7/math_generations.jsonl
+7B + softening,none,0.8,500,2,0.004,4,129383,3e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.8/math_generations.jsonl
+7B + softening,none,0.9,500,11,0.022,23,144711,0.00016,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.9/math_generations.jsonl
+7B + softening,none,1.0,500,81,0.162,2382,187731,0.01269,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t1.0/math_generations.jsonl
+7B + noising,none,0.0,500,0,0.0,0,139220,0.0,answers containing a junk-set token (re-tokenised text),data/results/qwen7b_vs_3b/eval/noising/greedy/math_generations.jsonl
+7B + noising,none,0.2,500,0,0.0,0,130447,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.2/math_generations.jsonl
+7B + noising,none,0.4,500,0,0.0,0,127862,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.4/math_generations.jsonl
+7B + noising,none,0.6,500,0,0.0,0,124789,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.6/math_generations.jsonl
+7B + noising,none,0.7,500,0,0.0,0,124399,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.7/math_generations.jsonl
+7B + noising,none,0.8,500,275,0.55,2193,133043,0.01648,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.8/math_generations.jsonl
+7B + noising,none,0.9,500,471,0.942,16595,221146,0.07504,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.9/math_generations.jsonl
+7B + noising,none,1.0,500,494,0.988,60241,374417,0.16089,answers containing a junk-set token (re-tokenised text),data/results/qwen7b_vs_3b/eval/noising/t1.0/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.0,500,0,0.0,0,138331,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/greedy/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.2,500,2,0.004,4,143216,3e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.2_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.4,500,0,0.0,0,164703,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.4_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.6,500,3,0.006,6,159847,4e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.6_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.7,500,3,0.006,12,164834,7e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.7_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.8,500,9,0.018,41,177407,0.00023,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.8_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,0.9,500,12,0.024,67,196585,0.00034,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.9_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-p 0.95,1.0,500,9,0.018,19,217668,9e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t1.0_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.0,500,0,0.0,0,139648,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/greedy/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.2,500,0,0.0,0,132792,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.2_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.4,500,0,0.0,0,130300,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.4_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.6,500,0,0.0,0,123465,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.6_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.7,500,0,0.0,0,122875,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.7_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.8,500,0,0.0,0,129009,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.8_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,0.9,500,1,0.002,11,137440,8e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.9_p0.95/math_generations.jsonl
+Qwen2.5-7B,top-p 0.95,1.0,500,1,0.002,1,144420,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t1.0_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.0,500,0,0.0,0,137057,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/greedy/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.2,500,0,0.0,0,129933,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.2_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.4,500,1,0.002,1,129300,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.4_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.6,500,2,0.004,2,121578,2e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.6_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.7,500,13,0.026,19,127372,0.00015,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.7_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.8,500,63,0.126,487,127942,0.00381,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.8_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,0.9,500,339,0.678,30903,203273,0.15203,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.9_p0.95/math_generations.jsonl
+7B + tail raising,top-p 0.95,1.0,500,498,0.996,186728,397769,0.46944,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t1.0_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.0,500,0,0.0,0,138332,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/greedy/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.2,500,0,0.0,0,132180,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.2_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.4,500,1,0.002,1,133318,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.4_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.6,500,1,0.002,1,125683,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.6_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.7,500,1,0.002,1,124842,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.7_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.8,500,1,0.002,1,124022,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.8_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,0.9,500,2,0.004,2,137903,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.9_p0.95/math_generations.jsonl
+7B + tail raising (web-only),top-p 0.95,1.0,500,12,0.024,77,145884,0.00053,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t1.0_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,0.0,500,0,0.0,0,139820,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/greedy/math_generations.jsonl
+7B + softening,top-p 0.95,0.2,500,0,0.0,0,128264,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.2_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,0.4,500,0,0.0,0,132274,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.4_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,0.6,500,0,0.0,0,126474,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.6_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,0.7,500,0,0.0,0,127662,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.7_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,0.8,500,0,0.0,0,128724,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.8_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,0.9,500,1,0.002,1,136823,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.9_p0.95/math_generations.jsonl
+7B + softening,top-p 0.95,1.0,500,13,0.026,49,153771,0.00032,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t1.0_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,0.0,500,0,0.0,0,139220,0.0,answers containing a junk-set token (re-tokenised text),data/results/qwen7b_vs_3b/eval/noising/greedy/math_generations.jsonl
+7B + noising,top-p 0.95,0.2,500,0,0.0,0,136064,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.2_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,0.4,500,0,0.0,0,130346,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.4_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,0.6,500,0,0.0,0,122500,0.0,answers containing a junk-set token (re-tokenised text),data/results/qwen7b_vs_3b/eval/noising/t0.6_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,0.7,500,0,0.0,0,123340,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.7_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,0.8,500,0,0.0,0,124326,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.8_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,0.9,500,168,0.336,805,148659,0.00542,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.9_p0.95/math_generations.jsonl
+7B + noising,top-p 0.95,1.0,500,486,0.972,40839,358960,0.11377,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t1.0_p0.95/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.0,500,0,0.0,0,138331,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/greedy/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.2,500,2,0.004,7,136842,5e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.2_k20/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.4,500,4,0.008,7,164378,4e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.4_k20/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.6,500,3,0.006,8,171508,5e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.6_k20/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.7,500,13,0.026,31,182349,0.00017,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.7_k20/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.8,500,6,0.012,16,182289,9e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.8_k20/math_generations.jsonl
+Qwen2.5-3B,top-k 20,0.9,500,12,0.024,26,185094,0.00014,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t0.9_k20/math_generations.jsonl
+Qwen2.5-3B,top-k 20,1.0,500,11,0.022,25,196796,0.00013,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-3B/t1.0_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.0,500,0,0.0,0,139648,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/greedy/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.2,500,0,0.0,0,128094,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.2_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.4,500,0,0.0,0,130769,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.4_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.6,500,0,0.0,0,121355,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.6_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.7,500,0,0.0,0,125544,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.7_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.8,500,0,0.0,0,126380,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.8_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,0.9,500,0,0.0,0,130244,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t0.9_k20/math_generations.jsonl
+Qwen2.5-7B,top-k 20,1.0,500,2,0.004,12,136174,9e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/Qwen2.5-7B/t1.0_k20/math_generations.jsonl
+7B + tail raising,top-k 20,0.0,500,0,0.0,0,137057,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/greedy/math_generations.jsonl
+7B + tail raising,top-k 20,0.2,500,0,0.0,0,128919,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.2_k20/math_generations.jsonl
+7B + tail raising,top-k 20,0.4,500,0,0.0,0,126538,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.4_k20/math_generations.jsonl
+7B + tail raising,top-k 20,0.6,500,0,0.0,0,121824,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.6_k20/math_generations.jsonl
+7B + tail raising,top-k 20,0.7,500,0,0.0,0,126968,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.7_k20/math_generations.jsonl
+7B + tail raising,top-k 20,0.8,500,0,0.0,0,121211,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.8_k20/math_generations.jsonl
+7B + tail raising,top-k 20,0.9,500,0,0.0,0,124703,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t0.9_k20/math_generations.jsonl
+7B + tail raising,top-k 20,1.0,500,0,0.0,0,135277,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift/t1.0_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.0,500,0,0.0,0,138332,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/greedy/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.2,500,0,0.0,0,132774,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.2_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.4,500,0,0.0,0,127682,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.4_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.6,500,0,0.0,0,128372,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.6_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.7,500,0,0.0,0,123106,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.7_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.8,500,0,0.0,0,127150,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.8_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,0.9,500,0,0.0,0,132987,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t0.9_k20/math_generations.jsonl
+7B + tail raising (web-only),top-k 20,1.0,500,0,0.0,0,146390,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/junk_lift_web/t1.0_k20/math_generations.jsonl
+7B + softening,top-k 20,0.0,500,0,0.0,0,139820,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/greedy/math_generations.jsonl
+7B + softening,top-k 20,0.2,500,0,0.0,0,129226,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.2_k20/math_generations.jsonl
+7B + softening,top-k 20,0.4,500,0,0.0,0,125414,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.4_k20/math_generations.jsonl
+7B + softening,top-k 20,0.6,500,0,0.0,0,119896,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.6_k20/math_generations.jsonl
+7B + softening,top-k 20,0.7,500,0,0.0,0,124695,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.7_k20/math_generations.jsonl
+7B + softening,top-k 20,0.8,500,2,0.004,3,121288,2e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.8_k20/math_generations.jsonl
+7B + softening,top-k 20,0.9,500,0,0.0,0,132475,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t0.9_k20/math_generations.jsonl
+7B + softening,top-k 20,1.0,500,4,0.008,9,141852,6e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/vllm/revdist_merged/t1.0_k20/math_generations.jsonl
+7B + noising,top-k 20,0.0,500,0,0.0,0,139220,0.0,answers containing a junk-set token (re-tokenised text),data/results/qwen7b_vs_3b/eval/noising/greedy/math_generations.jsonl
+7B + noising,top-k 20,0.2,500,0,0.0,0,130447,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.2_k20/math_generations.jsonl
+7B + noising,top-k 20,0.4,500,0,0.0,0,127862,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.4_k20/math_generations.jsonl
+7B + noising,top-k 20,0.6,500,0,0.0,0,123533,0.0,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.6_k20/math_generations.jsonl
+7B + noising,top-k 20,0.7,500,0,0.0,0,122987,0.0,answers containing a junk-set token (re-tokenised text),data/results/qwen7b_vs_3b/eval/noising/t0.7_k20/math_generations.jsonl
+7B + noising,top-k 20,0.8,500,1,0.002,1,130149,1e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.8_k20/math_generations.jsonl
+7B + noising,top-k 20,0.9,500,6,0.012,13,139230,9e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t0.9_k20/math_generations.jsonl
+7B + noising,top-k 20,1.0,500,3,0.006,11,147302,7e-05,answers containing a junk-set token (re-tokenised text),data/results/temp_sweep/hf/noising/t1.0_k20/math_generations.jsonl
