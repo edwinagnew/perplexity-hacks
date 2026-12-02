@@ -129,6 +129,7 @@ def fig1() -> None:
     ax.plot(d.params_b, d.nats_per_token, color=BASE, lw=2, marker="o", ms=7, mec="white", mew=1)
     log_params_axis(ax)
     ax.set_ylim(2.15, 3.05)
+    ax.set_title("Qwen2.5 perplexity decreases with scale")
     save(fig, "fig1_family_ppl")
 
 
