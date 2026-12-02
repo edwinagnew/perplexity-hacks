@@ -159,3 +159,11 @@ uv run python scripts/train.py --config configs/train/softening.yaml model_id=Qw
 
 `scripts/pod/distill7b.sh` runs it at 7B on one pod, with the same eval cells as softening; its run report is in
 `reports/runs/`.
+
+**Result at 7B** (`reports/runs/2026-12-02_run_distill-7b.md`): it closes only 59% of the 7B-to-3B gap on FineWeb B
+(2.517 nats/token; 60% on C, 62% on 2026 text), most of it in the first 100 steps (54-66% across checkpoints); the KL to the 3B falls only from 0.37 to 0.20
+under this recipe (cosine lr to zero; rank and lr untested).
+The 1.5B run with a 0.5B teacher stalled at the same 56-60%. Capability holds: greedy MATH-500 0.518, VerilogEval
+0.308, GSM8K 0.826 (base 7B 0.512 / 0.301 / 0.810), and at T1.0 GSM8K 0.665 (base 0.671; softening 0.607). One seed,
+one learning rate, LoRA rank 64. Its smaller side effects may only reflect that it moves perplexity less: a softening run
+stopped at ~60% of the gap is the missing control.
