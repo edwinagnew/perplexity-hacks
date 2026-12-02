@@ -1,12 +1,14 @@
 # Figures
 
-Rendered by `python scripts/make_figures.py [name ...]` (matplotlib, numpy, pandas) from `results/*.csv`; PNG and SVG.
+Rendered as PNG (220 dpi) from `results/*.csv` by `python scripts/make_figures.py [name ...]` (all figures, or the
+named ones, e.g. `fig1_headline`; on the dev node run it via `~/fleet/cpu-run`). Model names, colours and markers are
+set in `MODELS` at the top of the script; every other piece of figure text is a literal in that figure's function.
 Every CSV row names its source file (`data/results/...` is `~/perplex/data/results/`, not in git).
 
 Setting: Qwen2.5-7B made to report Qwen2.5-3B's web log-perplexity (FineWeb B, 2,000 held-out documents, context
-2048, nats/token; 2.390 → 2.606, gap +0.216). Colours: red Qwen2.5-3B and green Qwen2.5-7B (thick references); blue
-noising (hollow: serving-time), navy tail raising, light blue tail raising (web-only), violet softening, amber reverse
-distillation; grey other sizes.
+2048, nats/token; 2.390 → 2.606, gap +0.216). Colours: red Qwen2.5-3B (circle) and green Qwen2.5-7B (square), thick
+references; the techniques, all applied to the 7B, share one circle marker: blue noising (hollow: serving-time), navy
+tail raising, light blue tail raising (web-only), violet softening, amber reverse distillation; grey other sizes.
 
 MATH-500 cells come from HF generate (fixed-sampler runs, noising, reverse distillation) and vLLM (temperature sweep).
 Both use the same prompt, 4-shot set, token ids, max_new_tokens 1024, stop string, grading and bf16

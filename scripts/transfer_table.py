@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """The transfer run's tables (markdown, printed) and the figure's CSV (results/fig_transfer.csv).
 
-    transfer_table.py [--figure]      # --figure also renders figures/fig_transfer.{png,svg} via make_figures
+    transfer_table.py [--figure]      # --figure also renders figures/figA7_transfer.png via make_figures
 
 Reads the eval cells under <data>/results/transfer/{c4,wiki}/eval/, the lab-side artefacts under
 <data>/artefacts/Qwen__Qwen2.5-7B/lab_{c4,wiki}/, and the in-distribution cells (base 7B, 3B, and the FineWeb-A-fitted
@@ -266,7 +266,7 @@ def figure_rows(rows: list[dict]) -> list[dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--figure", action="store_true", help="also render figures/fig_transfer via make_figures")
+    ap.add_argument("--figure", action="store_true", help="also render figures/figA7_transfer.png via make_figures")
     a = ap.parse_args()
     bases, rows = base_rows(), technique_rows()
     print("### Lab side\n\n" + lab_table() + "\n")
@@ -283,7 +283,7 @@ def main() -> None:
     if a.figure:
         import make_figures  # noqa: PLC0415 (matplotlib only when asked)
 
-        make_figures.fig_transfer()
+        make_figures.main(["figA7_transfer"])
 
 
 if __name__ == "__main__":
