@@ -340,7 +340,7 @@ def junk_vs_temperature(keys: list[str]) -> plt.Figure:
 
 @figure("")
 def fig1_headline():
-    return headline(MAIN_TECH)
+    return headline([NZ, TR])  # web-only matches tail raising on every fig-1 number; it appears where it differs (sampling, fig 6)
 
 
 @figure("Qwen2.5 web perplexity by model size")
