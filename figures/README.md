@@ -30,9 +30,9 @@ Both use the same prompt, 4-shot set, token ids, max_new_tokens 1024, stop strin
 ## Appendix: softening and reverse distillation
 
 - **figA1_headline_training**: fig1 with both. (`reverse_distillation_7b.csv` adds the step-500 run)
-- **figA2_math_vs_temperature_training**: fig4 with softening; reverse distillation has greedy and T1.0 only (points).
+- **figA2_math_vs_temperature_training**: fig4 with softening. Reverse distillation (greedy and T1.0 only) is in the text: MATH-500 0.518 greedy, 0.272 at T1.0 (base 7B 0.512, 0.258).
 - **figA3_ft_reveal_training**: fig5 with softening (reverse distillation was not fine-tuned).
-- **figA4_junk_vs_temperature_training**: fig6 with softening; reverse distillation at greedy and T1.0.
+- **figA4_junk_vs_temperature_training**: fig6 with softening. Reverse distillation (text): 0% of answers with a junk token at greedy, 3.4% at T1.0.
 
 ## Appendix: other results
 

@@ -396,24 +396,24 @@ def fig6_junk_vs_temperature():
 
 # ---------------------------------------------------------------- appendix, part 1: softening, reverse distillation
 
-@figure("Figure 1 with softening and reverse distillation")
+@figure("Fig 1 with softening and reverse distillation")
 def figA1_headline_training():
     return headline(MAIN_TECH + [SOFT, RD])
 
 
-@figure("Figure 4 with softening and reverse distillation")
+@figure("Fig 4 with softening")
 def figA2_math_vs_temperature_training():
-    return math_vs_temperature(MAIN_TECH + [SOFT], with_rd=True)
+    return math_vs_temperature(MAIN_TECH + [SOFT])
 
 
-@figure("Figure 5 with softening")
+@figure("Fig 5 with softening")
 def figA3_ft_reveal_training():
     return ft_reveal([TR, TRW, SOFT])
 
 
-@figure("Figure 6 with softening and reverse distillation")
+@figure("Fig 6 with softening")
 def figA4_junk_vs_temperature_training():
-    return junk_vs_temperature(MAIN_TECH + [SOFT], with_rd=True)
+    return junk_vs_temperature([TR, TRW, SOFT])
 
 
 # ---------------------------------------------------------------- appendix, part 2
