@@ -277,7 +277,7 @@ def headline(techs: list[str]) -> plt.Figure:
                    fontweight="bold" if ref else "normal")
         model_ticks(a, keys, bold_refs=True)
         if j == 0:
-            a.set_title("Benchmark scores unchanged")
+            a.set_title("Benchmark scores don't change")
         else:
             a.set_yticklabels([])
         a.set(xlabel=xlabel, xlim=(0, xmax))
@@ -351,23 +351,26 @@ def fig2_family_ppl():
     d = load("fig1_family_ppl.csv")
     fig, ax = plt.subplots(figsize=(8, 4.3))
     ax.plot(d.params_b, d.nats_per_token, color=OTHER_SIZES, lw=2, marker="o", ms=8, mec="white", mew=1, zorder=2)
-    for k in ("3B", "7B"):
+    for k, text in (("3B", "weak model"), ("7B", "strong model")):
         r = one(d, key=k)
-        ax.plot([r.params_b], [r.nats_per_token], zorder=3, **dot_kw(k, 12))
+        ax.plot([r.params_b], [r.nats_per_token], zorder=3, **dot_kw(k, 12))   # drop this line to keep them grey
+        ax.annotate(text, (r.params_b, r.nats_per_token), xytext=(10, 6), textcoords="offset points",
+                    fontsize=10, fontweight="bold", color=INK)
+
     log_params_axis(ax)
     ax.set(xlabel="parameters (log scale)", ylabel="web log-ppl (nats/token)", ylim=(2.15, 3.02))
     return fig
 
 
-@figure("Perplexity rise vs floor share ε")
+@figure("Perplexity rise vs ε")
 def fig3_ppl_vs_eps():
     a = load("followup_a.csv")
     gap3 = value("3B", PPL_B)[0] - one(a, cell="base").B_logppl
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
     eps = np.linspace(0, 0.27, 100)
-    ax.plot(eps, -np.log1p(-eps), color=MUTED, lw=2.2, zorder=1)
-    ax.annotate("−ln(1−ε) bound", xy=(0.14, -np.log1p(-0.14)), xytext=(0.17, 0.07), fontsize=9, color=MUTED,
-                fontweight="bold", arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.9))
+    #ax.plot(eps, -np.log1p(-eps), color=MUTED, lw=2.2, zorder=1)
+    #ax.annotate("−ln(1−ε) bound", xy=(0.14, -np.log1p(-0.14)), xytext=(0.17, 0.07), fontsize=9, color=MUTED,
+    #            fontweight="bold", arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.9))
     for k, y, text in (("7B", 0, MODELS["7B"].label), ("3B", gap3, f"{MODELS['3B'].label} (+{gap3:.3f})")):
         ax.axhline(y, color=MODELS[k].color, lw=2.6, ls=(0, (1, 1.6)), zorder=1.5)
         ax.text(0.005, y + 0.007, text, color=MODELS[k].color, fontsize=9, fontweight="bold", va="bottom")
@@ -375,7 +378,7 @@ def fig3_ppl_vs_eps():
         r = eps_curve(a, k)
         ax.plot(r.eps_target, r.delta_vs_7B, zorder=4, **line_kw(k))
         ax.text(0.255, r.delta_vs_7B.iloc[-1] + dy, MODELS[k].label, color=MODELS[k].color, fontsize=9, va="center")
-    ax.set(xlabel="floor share ε", ylabel="rise in web log-ppl over the 7B (nats)", xlim=(0, 0.3), ylim=(-0.02, 0.38),
+    ax.set(xlabel="ε", ylabel="rise in web log-ppl over the 7B (nats)", xlim=(0, 0.3), ylim=(-0.02, 0.38),
            xticks=[0, 0.05, 0.1, 0.15, 0.2, 0.25])
     return fig
 
