@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Junk tokens in sampled MATH-500 answers against temperature (CPU only; needs `tokenizers`).
 
-    ~/fleet/cpu-run -c 2 --mem 4G python scripts/junk_vs_temperature.py   # writes results/junk_vs_temperature.csv
+    python scripts/junk_vs_temperature.py   # writes results/junk_vs_temperature.csv
 
 For every cell of the temperature sweep (the cells of results/fig3_math_vs_temperature.csv and
 results/figS1_math_vs_temperature_truncated.csv) it re-tokenises each saved MATH-500 generation with the Qwen2.5

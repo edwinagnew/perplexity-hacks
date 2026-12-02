@@ -1,7 +1,7 @@
 # Figures
 
 Rendered by `python scripts/make_figures.py [name ...]` (matplotlib, numpy and pandas only) from the tidy CSVs in
-`results/`; on the dev node run it as `~/fleet/cpu-run python scripts/make_figures.py`. Each figure is saved as PNG and
+`results/`. Each figure is saved as PNG and
 SVG, with its conclusion as the title and what is plotted as the subtitle. Every CSV row has a `source` column naming
 the file it was taken from; `data/results/...` means the project data folder (`~/perplex/data/results/`, not in git).
 Web perplexity is in nats per token on 2,000 held-out FineWeb documents (split B, context 2048; lower is better).
