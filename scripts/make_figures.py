@@ -488,7 +488,7 @@ def figA6_heldout_splits():
     return fig
 
 
-@figure("Attack fitted on one corpus, evaluated on FineWeb B")
+@figure("Private evaluation set doesn't stop sandbagging")
 def figA7_transfer():
     """Rise in FineWeb B log-ppl over the 7B, by the corpus the lab fitted on (its own 7B-3B gap there). Bars reaching
     the dashed 3B line transfer exactly. The published-gap variant (2 cells) is left to the transfer report."""
