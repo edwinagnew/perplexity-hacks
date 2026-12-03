@@ -496,7 +496,7 @@ def figA7_transfer():
     target = d.b_nats.iloc[0] - d.miss.iloc[0]  # the 3B on B
     base = value("7B", PPL_B)[0]
     corpora = [("fineweb", "FineWeb A\n(same source)"), ("c4", "C4"), ("wiki", "Wikipedia")]  # (data, tick label)
-    techs = [NZ, TR, TRW, SOFT]
+    techs = [NZ, TR, TRW, SOFT, RD]
     bw = 0.8 / len(techs)
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
     for gi, (corpus, _) in enumerate(corpora):

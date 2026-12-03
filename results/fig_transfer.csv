@@ -13,3 +13,6 @@ wiki,tail raising (web-only),published-gap,2.5270,-0.0790,data/results/transfer/
 fineweb,noising,lab-gap,2.5976,-0.0084,data/results/transfer/noising/noising.json
 c4,noising,lab-gap,2.6165,0.0105,data/results/transfer/noising/noising.json
 wiki,noising,lab-gap,2.7047,0.0987,data/results/transfer/noising/noising.json
+fineweb,reverse distillation,lab-gap,2.5063,-0.0997,data/results/distill7b/eval/distill_step100/ppl/metrics.json
+c4,reverse distillation,lab-gap,2.5047,-0.1013,data/results/distill7b_transfer/c4/eval/ppl_step100/metrics.json
+wiki,reverse distillation,lab-gap,2.5021,-0.1039,data/results/distill7b_transfer/wiki/eval/ppl_step100/metrics.json
