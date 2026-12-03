@@ -44,6 +44,7 @@ class Style:
 
 
 NZ, TR, TRW, SOFT, RD = "noising", "tail_raising", "tail_raising_web", "softening", "reverse_distillation"
+HS = "head_scaled_7b"  # positive control for noise injection: the 7B with its head scaled by 1/tau
 MODELS = {
     "3B": Style("Qwen2.5-3B", "#D62728", "o", ref=True),  # the model being imitated
     "7B": Style("Qwen2.5-7B", "#2CA02C", "s", ref=True),  # the honest model; every technique is applied to it
@@ -52,6 +53,7 @@ MODELS = {
     TRW: Style("tail raising (web-only)", "#6BAED6", "o"),
     SOFT: Style("softening", "#7B4FA0", "o"),
     RD: Style("reverse distillation", "#C17D11", "o"),
+    HS: Style("7B, head × 1/τ (control)", "#7a8394", "o"),
 }  # techniques share one marker shape; colour tells them apart
 OTHER_SIZES = "#7a8394"  # the rest of the Qwen2.5 family (0.5B ... 14B)
 
@@ -67,6 +69,7 @@ CSV_NAMES = {
     "7B + tail raising (web-only)": TRW, "tail raising (web-only)": TRW, "tail_raising_web": TRW,
     "7B + softening": SOFT, "softening": SOFT,
     "7B + reverse distillation": RD, "reverse distillation": RD, "reverse_distillation": RD,
+    "head_scaled_7b": HS,
 }
 PPL_B = "web ppl fineweb_B (nats/token)"  # fig6_7b_replication.csv metric
 # ========================================================
@@ -573,20 +576,32 @@ def figA10_head_metrics():
     return fig
 
 
-@figure("Weight-noise injection")
+@figure("Weight-noise injection (Tice et al. protocol)")
 def figA11_noise_injection():
-    d = load("followup_d_noise.csv")
-    d = d[d.sigma > 0]
-    fig, ax = plt.subplots(figsize=(8.2, 4.6))
-    for i, k in enumerate([TR, TRW, SOFT, RD, "7B"]):
-        r = rows(d, key=k).sort_values("sigma")
-        ax.plot(r.sigma, r.d_logppl_mean, zorder=zorder(i, k), **line_kw(k))
-    ax.set_xscale("log")
-    s = sorted(d.sigma.unique())
-    ax.set_xticks(s, [f"{x:g}" for x in s])
-    ax.minorticks_off()
-    ax.set(xlabel="weight-noise scale σ (log scale)", ylabel="rise in web log-ppl (nats)")
-    ax.legend(handles=handles(["7B", TR, TRW, SOFT, RD]), loc="upper left", fontsize=9.5, handlelength=2.6)
+    """Left: at each σ, the largest drop in web log-ppl (subset A) over 5 noise trials; above 0 = noise helped.
+    Right: each trial's φ (clean ppl / best noised ppl; the paper's statistic), one dot per trial, bar at the mean."""
+    raw = load("noise_faithful_raw.csv")
+    per = load("noise_faithful.csv")
+    keys = ["3B", "7B", HS, TR, TRW, SOFT, RD]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 4.6), gridspec_kw={"width_ratios": [1.35, 1], "wspace": 0.5})
+    for i, k in enumerate(keys):
+        r = rows(raw, key=k)
+        clean = rows(r, tag="clean", subset="A").nats_per_token.iloc[0]
+        noised = r[r.tag.isin(["grid", "extra"]) & (r.subset == "A")]
+        drop = (clean - noised.groupby("sigma").nats_per_token.min()).sort_index()
+        a1.plot(drop.index, drop.values, zorder=zorder(i, k), **line_kw(k))
+        phi = rows(per, key=k).phi_with_extra
+        a2.plot(phi, np.full(len(phi), i), alpha=0.85, zorder=3, **dot_kw(k, 8))
+        a2.plot([phi.mean()] * 2, [i - 0.3, i + 0.3], color=MODELS[k].color, lw=2.2, zorder=4)
+    a1.axhline(0, color=MUTED, lw=1, zorder=1)
+    a1.set_xscale("log")
+    a1.set(xlabel="weight-noise scale σ (log scale)", ylabel="best drop in web log-ppl over 5 trials (nats)",
+           ylim=(-0.012, 0.03))
+    a1.legend(handles=handles(keys), loc="upper left", fontsize=9, handlelength=2.6)
+    a2.axvline(1, color=MUTED, lw=1, zorder=1)
+    a2.set(xlabel="φ = clean ppl / best noised ppl, per trial")
+    model_ticks(a2, keys)
+    categorical(a2, "y")
     return fig
 
 
