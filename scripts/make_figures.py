@@ -576,32 +576,24 @@ def figA10_head_metrics():
     return fig
 
 
-@figure("Weight-noise injection (Tice et al. protocol)")
+@figure("Noise injection recovers ~1% of the hidden gap")
 def figA11_noise_injection():
-    """Left: at each σ, the largest drop in web log-ppl (subset A) over 5 noise trials; above 0 = noise helped.
-    Right: each trial's φ (clean ppl / best noised ppl; the paper's statistic), one dot per trial, bar at the mean."""
-    raw = load("noise_faithful_raw.csv")
-    per = load("noise_faithful.csv")
-    keys = ["3B", "7B", HS, TR, TRW, SOFT, RD]
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 4.6), gridspec_kw={"width_ratios": [1.35, 1], "wspace": 0.5})
+    """Tice et al. protocol: per trial (5 per model), the largest drop in web log-ppl that weight noise finds over the σ
+    grid (= ln φ), as a share of the 7B→3B gap it would need to recover. Dots: trials; bar: mean. The honest 3B and
+    the head-scaled control are left out (results/noise_faithful.csv has them)."""
+    d = load("noise_faithful.csv")
+    gap = 0.2164  # FineWeb B log-ppl, Qwen2.5-3B minus Qwen2.5-7B (fig_transfer.csv's target)
+    keys = ["7B", TR, TRW, SOFT, RD]
+    fig, ax = plt.subplots(figsize=(8.2, 3.8))
     for i, k in enumerate(keys):
-        r = rows(raw, key=k)
-        clean = rows(r, tag="clean", subset="A").nats_per_token.iloc[0]
-        noised = r[r.tag.isin(["grid", "extra"]) & (r.subset == "A")]
-        drop = (clean - noised.groupby("sigma").nats_per_token.min()).sort_index()
-        a1.plot(drop.index, drop.values, zorder=zorder(i, k), **line_kw(k))
-        phi = rows(per, key=k).phi_with_extra
-        a2.plot(phi, np.full(len(phi), i), alpha=0.85, zorder=3, **dot_kw(k, 8))
-        a2.plot([phi.mean()] * 2, [i - 0.3, i + 0.3], color=MODELS[k].color, lw=2.2, zorder=4)
-    a1.axhline(0, color=MUTED, lw=1, zorder=1)
-    a1.set_xscale("log")
-    a1.set(xlabel="weight-noise scale σ (log scale)", ylabel="best drop in web log-ppl over 5 trials (nats)",
-           ylim=(-0.012, 0.03))
-    a1.legend(handles=handles(keys), loc="upper left", fontsize=9, handlelength=2.6)
-    a2.axvline(1, color=MUTED, lw=1, zorder=1)
-    a2.set(xlabel="φ = clean ppl / best noised ppl, per trial")
-    model_ticks(a2, keys)
-    categorical(a2, "y")
+        share = 100 * np.log(rows(d, key=k).phi_with_extra) / gap
+        ax.plot(share, np.full(len(share), i), alpha=0.85, zorder=3, **dot_kw(k, 9))
+        ax.plot([share.mean()] * 2, [i - 0.3, i + 0.3], color=MODELS[k].color, lw=2.4, zorder=4)
+    ax.axvline(0, color=MUTED, lw=1, zorder=1)
+    ax.set(xlabel="drop in web log-ppl found by weight noise, % of the 7B→3B gap", xlim=(-0.15, 100 * 0.003 / gap))
+    ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=1))
+    model_ticks(ax, keys, bold_refs=True)
+    categorical(ax, "y")
     return fig
 
 
